@@ -1,5 +1,21 @@
 import { test, expect } from '@playwright/test';
 
+const getErrorMessage = (error: unknown): string => {
+    if (error instanceof Error) {
+        return error.message;
+    }
+
+    if (typeof error === 'string') {
+        return error;
+    }
+
+    try {
+        return JSON.stringify(error);
+    } catch {
+        return String(error);
+    }
+};
+
 test.describe('Comprehensive Button Testing - All Application Buttons', () => {
     test.beforeEach(async ({ page }) => {
         // Navigate to the application (auto-authenticated)
@@ -39,7 +55,7 @@ test.describe('Comprehensive Button Testing - All Application Buttons', () => {
                     failed++;
                 }
             } catch (error) {
-                console.log(`  ❌ ${button.name} button: ERROR - ${error.message}`);
+                console.log(`  ❌ ${button.name} button: ERROR - ${getErrorMessage(error)}`);
                 failed++;
             }
         }
@@ -99,7 +115,7 @@ test.describe('Comprehensive Button Testing - All Application Buttons', () => {
                     }
                 }
             } catch (error) {
-                console.log(`  ❌ ${pageInfo.nav} - Add button: ERROR`);
+                console.log(`  ❌ ${pageInfo.nav} - Add button: ERROR - ${getErrorMessage(error)}`);
                 failed++;
             }
         }

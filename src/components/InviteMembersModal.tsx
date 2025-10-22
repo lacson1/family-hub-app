@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Mail, UserPlus, X, Copy, Check, Users, Shield, User } from 'lucide-react'
+import { Mail, UserPlus, X, Copy, Check, Shield, User } from 'lucide-react'
 import { useFamily } from '../contexts/FamilyContext'
 
 interface InviteMembersModalProps {

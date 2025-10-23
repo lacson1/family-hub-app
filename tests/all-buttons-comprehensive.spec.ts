@@ -39,7 +39,8 @@ test.describe('Comprehensive Button Testing - All Application Buttons', () => {
                     failed++;
                 }
             } catch (error) {
-                console.log(`  ❌ ${button.name} button: ERROR - ${error.message}`);
+                const message = error instanceof Error ? error.message : String(error);
+                console.log(`  ❌ ${button.name} button: ERROR - ${message}`);
                 failed++;
             }
         }

@@ -3,8 +3,6 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import http from 'http';
 import cookieParser from 'cookie-parser';
-import pool from './database/db';
-import bcrypt from 'bcryptjs';
 import { requireAuth } from './middleware/auth';
 import { requireCsrf } from './middleware/csrf';
 import { initDatabase } from './database/init';
@@ -88,26 +86,6 @@ const startServer = async () => {
     try {
         await initDatabase();
         console.log('Database initialized successfully');
-
-        // Optionally seed demo user
-        const demoEmail = process.env.DEMO_USER_EMAIL || 'demo@familyhub.com';
-        const demoPassword = process.env.DEMO_USER_PASSWORD || 'demo123';
-        const demoName = process.env.DEMO_USER_NAME || 'Demo User';
-        try {
-            const existing = await pool.query('SELECT id FROM users WHERE email = $1', [demoEmail]);
-            if (existing.rows.length === 0) {
-                const hashed = await bcrypt.hash(demoPassword, 10);
-                await pool.query(
-                    'INSERT INTO users (name, email, password, created_at) VALUES ($1, $2, $3, NOW())',
-                    [demoName, demoEmail, hashed]
-                );
-                console.log('Seeded demo user');
-            } else {
-                console.log('Demo user already exists');
-            }
-        } catch (seedErr) {
-            console.warn('Demo user seed skipped/failed:', seedErr);
-        }
 
         // Create HTTP server
         const server = http.createServer(app);

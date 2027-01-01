@@ -50,7 +50,7 @@ export const MessageAttachment: React.FC<MessageAttachmentProps> = ({
                     {!isPreview && (
                         <button
                             onClick={handleDownload}
-                            className="absolute bottom-2 right-2 p-2 bg-black bg-opacity-50 text-white rounded-lg hover:bg-opacity-70 transition-all opacity-0 group-hover:opacity-100"
+                            className="absolute bottom-2 right-2 p-2 bg-black/50 text-white rounded-lg hover:bg-black/70 transition-all opacity-0 group-hover:opacity-100"
                             aria-label="Download image"
                         >
                             <Download className="w-4 h-4" />
@@ -61,12 +61,12 @@ export const MessageAttachment: React.FC<MessageAttachmentProps> = ({
                 {/* Lightbox */}
                 {showLightbox && (
                     <div
-                        className="fixed inset-0 z-50 bg-black bg-opacity-90 flex items-center justify-center p-4"
+                        className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
                         onClick={() => setShowLightbox(false)}
                     >
                         <button
                             onClick={() => setShowLightbox(false)}
-                            className="absolute top-4 right-4 p-2 bg-white bg-opacity-20 text-white rounded-full hover:bg-opacity-30 transition-colors"
+                            className="absolute top-4 right-4 p-2 bg-white/20 text-white rounded-full hover:bg-white/30 transition-colors"
                             aria-label="Close lightbox"
                         >
                             <X className="w-6 h-6" />
@@ -79,7 +79,7 @@ export const MessageAttachment: React.FC<MessageAttachmentProps> = ({
                         />
                         <button
                             onClick={handleDownload}
-                            className="absolute bottom-4 right-4 flex items-center space-x-2 px-4 py-2 bg-white bg-opacity-20 text-white rounded-lg hover:bg-opacity-30 transition-colors"
+                            className="absolute bottom-4 right-4 flex items-center space-x-2 px-4 py-2 bg-white/20 text-white rounded-lg hover:bg-white/30 transition-colors"
                             aria-label="Download image"
                         >
                             <Download className="w-5 h-5" />

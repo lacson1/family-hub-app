@@ -1,4 +1,48 @@
+import bcrypt from 'bcryptjs';
+import type { PoolClient } from 'pg';
 import pool from './db';
+
+const DEMO_EMAIL = process.env.DEMO_USER_EMAIL || 'demo@familyhub.com';
+
+const seedDemoUser = async (client: PoolClient) => {
+  // The default password is public, so production only gets a demo user when one is configured
+  if (process.env.NODE_ENV === 'production' && !process.env.DEMO_USER_PASSWORD) return;
+
+  const hashed = await bcrypt.hash(process.env.DEMO_USER_PASSWORD || 'demo123', 10);
+  // The update repairs rows from older versions, which stored the password unhashed
+  await client.query(
+    `INSERT INTO users (name, email, password, created_at)
+     VALUES ($1, $2, $3, NOW())
+     ON CONFLICT (email) DO UPDATE SET password = EXCLUDED.password
+     WHERE users.password = 'demo123'`,
+    [process.env.DEMO_USER_NAME || 'Demo User', DEMO_EMAIL, hashed]
+  );
+};
+
+// Members and messages used to be saved without a family. Assign them where the owner is unambiguous.
+const backfillMembersAndMessages = async (client: PoolClient) => {
+  await client.query(
+    `UPDATE family_members SET family_id = only_family.id
+     FROM (
+       SELECT (array_agg(f.id))[1] AS id
+       FROM families f JOIN users u ON u.id = f.created_by
+       WHERE u.email <> $1
+       HAVING COUNT(*) = 1
+     ) only_family
+     WHERE family_members.family_id IS NULL`,
+    [DEMO_EMAIL]
+  );
+  await client.query(`
+    UPDATE messages SET family_id = fm.family_id
+    FROM family_members fm
+    WHERE messages.family_id IS NULL AND messages.recipient_id = fm.id::text
+  `);
+
+  const { rows } = await client.query('SELECT COUNT(*)::int AS count FROM family_members WHERE family_id IS NULL');
+  if (rows[0].count > 0) {
+    console.warn(`${rows[0].count} family member(s) have no family_id and are hidden until one is set in the database`);
+  }
+};
 
 export const initDatabase = async () => {
   const client = await pool.connect();
@@ -22,11 +66,7 @@ export const initDatabase = async () => {
     `);
 
     // Insert demo user if it doesn't exist
-    await client.query(`
-      INSERT INTO users (name, email, password, created_at)
-      VALUES ('Demo User', 'demo@familyhub.com', 'demo123', NOW())
-      ON CONFLICT (email) DO NOTHING;
-    `);
+    await seedDemoUser(client);
 
     // Create tables
     // Families and multi-tenancy core tables
@@ -517,9 +557,8 @@ export const initDatabase = async () => {
     const tablesToBackfill = [
       'tasks', 'events', 'shopping_items', 'family_relationships', 
       'transactions', 'budgets', 'meals', 'notifications', 'contacts',
-      'contact_links', 'messages', 'device_tokens', 'notification_preferences',
-      'activity_log', 'event_attendees', 'event_attachments', 'event_reminders',
-      'family_members'
+      'contact_links', 'device_tokens', 'notification_preferences',
+      'activity_log', 'event_attendees', 'event_attachments', 'event_reminders'
     ];
 
     for (const table of tablesToBackfill) {
@@ -547,6 +586,8 @@ export const initDatabase = async () => {
         console.warn(`Failed to backfill ${table}:`, error);
       }
     }
+
+    await backfillMembersAndMessages(client);
 
     console.log('Database tables created successfully');
   } catch (error) {

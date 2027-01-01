@@ -76,7 +76,7 @@ export function Avatar({
                     />
                 </div>
                 {editable && (
-                    <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-50 transition-all flex items-center justify-center rounded-xl">
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-all flex items-center justify-center rounded-xl">
                         <div className="opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
                             <label className="cursor-pointer p-2 bg-white rounded-lg hover:bg-gray-100 transition-all" title="Change photo">
                                 <Camera className="w-4 h-4 text-gray-700" />

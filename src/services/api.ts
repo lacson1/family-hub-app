@@ -115,32 +115,28 @@ interface Meal {
 // Generic fetch wrapper
 const fetchAPI = async (endpoint: string, options: RequestInit = {}) => {
     const isUnsafe = ['POST', 'PUT', 'PATCH', 'DELETE'].includes((options.method || 'GET').toUpperCase());
-    const csrfToken = isUnsafe ? getCookie('csrfToken') : undefined;
-    const activeFamilyId = getCookie('activeFamilyId');
-    let response = await fetch(`${API_BASE_URL}${endpoint}`, {
-        headers: {
-            'Content-Type': 'application/json',
-            ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
-            ...(activeFamilyId ? { 'X-Family-Id': activeFamilyId } : {}),
-            ...options.headers,
-        },
-        credentials: 'include',
-        ...options,
-    });
+    // Cookies are read on each attempt because refreshing the session rotates the CSRF token
+    const send = () => {
+        const csrfToken = isUnsafe ? getCookie('csrfToken') : undefined;
+        const activeFamilyId = getCookie('activeFamilyId');
+        return fetch(`${API_BASE_URL}${endpoint}`, {
+            credentials: 'include',
+            ...options,
+            headers: {
+                // For FormData the browser sets the multipart content type itself
+                ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+                ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+                ...(activeFamilyId ? { 'X-Family-Id': activeFamilyId } : {}),
+                ...options.headers,
+            },
+        });
+    };
+    let response = await send();
     // If unauthorized, try refreshing once
     if (response.status === 401 && endpoint !== '/auth/refresh') {
         try {
             await fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
-            response = await fetch(`${API_BASE_URL}${endpoint}`, {
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
-                    ...(activeFamilyId ? { 'X-Family-Id': activeFamilyId } : {}),
-                    ...options.headers,
-                },
-                credentials: 'include',
-                ...options,
-            });
+            response = await send();
         } catch {}
     }
 

@@ -175,8 +175,8 @@ const loadSettings = (): AppSettings => {
 
 function App() {
   const { user, isAuthenticated, isLoading } = useAuth()
-  const { families, isLoading: familyLoading } = useFamily()
-  // activeFamily will be used for future features like showing family-specific data
+  const { families, activeFamily, isLoading: familyLoading } = useFamily()
+  const activeFamilyId = activeFamily?.id
 
   const [activeTab, setActiveTab] = useState('dashboard')
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -301,8 +301,12 @@ function App() {
     return `${hour12}:${minutes} ${ampm}`
   }
 
-  // Load data from backend on mount
+  // Load data from backend for the active family
   useEffect(() => {
+    if (!activeFamilyId) return
+    let cancelled = false
+    setIsDataLoading(true)
+
     const loadData = async () => {
       try {
         // Load all data in parallel
@@ -317,6 +321,9 @@ function App() {
           contactsAPI.getAll().catch(() => []),
           messagesAPI.getAll().catch(() => [])
         ])
+
+        // Ignore results for a family that is no longer active
+        if (cancelled) return
 
         // Transform backend data to match frontend types
         setTasks(tasksData.map((t: unknown) => {
@@ -403,12 +410,13 @@ function App() {
       } catch (err) {
         console.error('Error loading data:', err)
       } finally {
-        setIsDataLoading(false)
+        if (!cancelled) setIsDataLoading(false)
       }
     }
 
     loadData()
-  }, [])
+    return () => { cancelled = true }
+  }, [activeFamilyId])
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     setToast({ message, type })
@@ -1110,7 +1118,7 @@ function App() {
       }
 
       const newMessage = await messagesAPI.create({
-        sender_id: user.id,
+        sender_id: currentUser?.id ?? user.id, // conversations are keyed by family member
         recipient_id: messageData.recipientId,
         content: messageData.content,
         ...attachmentData
@@ -3336,7 +3344,7 @@ function App() {
       {/* Mobile Overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden animate-fade-in"
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden animate-fade-in"
           onClick={() => setSidebarOpen(false)}
         />
       )}

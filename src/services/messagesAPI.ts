@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
+import { apiClient } from './api'
 
 export interface Message {
     id: string
@@ -43,83 +43,37 @@ export interface TypingStatusUpdate {
 }
 
 export const messagesAPI = {
-    getAll: async (userId?: string, conversationWith?: string): Promise<Message[]> => {
+    getAll: (userId?: string, conversationWith?: string): Promise<Message[]> => {
         const params = new URLSearchParams()
         if (userId) params.append('user_id', userId)
         if (conversationWith) params.append('conversation_with', conversationWith)
-
-        const response = await fetch(`${API_URL}/messages?${params.toString()}`)
-        if (!response.ok) throw new Error('Failed to fetch messages')
-        return response.json()
+        return apiClient(`/messages?${params.toString()}`)
     },
 
-    getById: async (id: string): Promise<Message> => {
-        const response = await fetch(`${API_URL}/messages/${id}`)
-        if (!response.ok) throw new Error('Failed to fetch message')
-        return response.json()
-    },
+    getById: (id: string): Promise<Message> => apiClient(`/messages/${id}`),
 
-    create: async (message: MessageCreate): Promise<Message> => {
-        const response = await fetch(`${API_URL}/messages`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(message)
-        })
-        if (!response.ok) throw new Error('Failed to create message')
-        return response.json()
-    },
+    create: (message: MessageCreate): Promise<Message> =>
+        apiClient('/messages', { method: 'POST', body: JSON.stringify(message) }),
 
-    markAsRead: async (id: string): Promise<Message> => {
-        const response = await fetch(`${API_URL}/messages/${id}/read`, {
-            method: 'PUT'
-        })
-        if (!response.ok) throw new Error('Failed to mark message as read')
-        return response.json()
-    },
+    markAsRead: (id: string): Promise<Message> =>
+        apiClient(`/messages/${id}/read`, { method: 'PUT' }),
 
-    update: async (id: string, message: MessageUpdate): Promise<Message> => {
-        const response = await fetch(`${API_URL}/messages/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(message)
-        })
-        if (!response.ok) throw new Error('Failed to update message')
-        return response.json()
-    },
+    update: (id: string, message: MessageUpdate): Promise<Message> =>
+        apiClient(`/messages/${id}`, { method: 'PUT', body: JSON.stringify(message) }),
 
     delete: async (id: string): Promise<void> => {
-        const response = await fetch(`${API_URL}/messages/${id}`, {
-            method: 'DELETE'
-        })
-        if (!response.ok) throw new Error('Failed to delete message')
+        await apiClient(`/messages/${id}`, { method: 'DELETE' })
     },
 
-    uploadAttachment: async (file: File): Promise<AttachmentUploadResponse> => {
+    uploadAttachment: (file: File): Promise<AttachmentUploadResponse> => {
         const formData = new FormData()
         formData.append('file', file)
-
-        const response = await fetch(`${API_URL}/messages/upload`, {
-            method: 'POST',
-            body: formData
-        })
-        if (!response.ok) throw new Error('Failed to upload attachment')
-        return response.json()
+        return apiClient('/messages/upload', { method: 'POST', body: formData })
     },
 
-    getTypingStatus: async (conversationId: string): Promise<{ isTyping: boolean; userId?: string }> => {
-        const response = await fetch(`${API_URL}/messages/typing/${conversationId}`)
-        if (!response.ok) throw new Error('Failed to get typing status')
-        return response.json()
-    },
+    getTypingStatus: (conversationId: string): Promise<{ isTyping: boolean; userId?: string }> =>
+        apiClient(`/messages/typing/${conversationId}`),
 
-    updateTypingStatus: async (status: TypingStatusUpdate): Promise<{ success: boolean }> => {
-        const response = await fetch(`${API_URL}/messages/typing`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(status)
-        })
-        if (!response.ok) throw new Error('Failed to update typing status')
-        return response.json()
-    }
+    updateTypingStatus: (status: TypingStatusUpdate): Promise<{ success: boolean }> =>
+        apiClient('/messages/typing', { method: 'POST', body: JSON.stringify(status) })
 }
-

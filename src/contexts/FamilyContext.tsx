@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
+import { useAuth } from './AuthContext'
 
 interface Family {
   id: string
@@ -23,7 +24,11 @@ const FamilyContext = createContext<FamilyContextType | undefined>(undefined)
 export function FamilyProvider({ children }: { children: ReactNode }) {
   const [activeFamily, setActiveFamily] = useState<Family | null>(null)
   const [families, setFamilies] = useState<Family[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null)
+  const { user, isLoading: authLoading } = useAuth()
+  const userId = user?.id ?? null
+  // Derived, so a sign-in counts as loading from its very first render
+  const isLoading = authLoading || (userId !== null && loadedUserId !== userId)
 
   const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
 
@@ -41,17 +46,17 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         const data = await response.json()
         setFamilies(data)
         
-        // If no active family is set and we have families, set the first one
+        // If no active family is set, restore the last one used, else take the first
         if (!activeFamily && data.length > 0) {
-          setActiveFamily(data[0])
+          const savedId = document.cookie.match(/(?:^|; )activeFamilyId=([^;]*)/)?.[1]
+          const family = data.find((f: Family) => f.id === savedId) ?? data[0]
+          setActiveFamily(family)
           // persist cookie so API client can send X-Family-ID
-          document.cookie = `activeFamilyId=${data[0].id}; path=/; SameSite=Lax` 
+          document.cookie = `activeFamilyId=${family.id}; path=/; SameSite=Lax`
         }
       }
     } catch (err) {
       console.error('Failed to fetch families:', err)
-    } finally {
-      setIsLoading(false)
     }
   }
 
@@ -167,9 +172,18 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
     await fetchFamilies()
   }
 
+  // Load families whenever someone signs in, and forget them on sign-out
   useEffect(() => {
-    fetchFamilies()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    if (authLoading) return
+    if (!userId) {
+      setFamilies([])
+      setActiveFamily(null)
+      setLoadedUserId(null)
+      document.cookie = 'activeFamilyId=; path=/; Max-Age=0; SameSite=Lax'
+      return
+    }
+    fetchFamilies().finally(() => setLoadedUserId(userId))
+  }, [authLoading, userId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <FamilyContext.Provider

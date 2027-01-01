@@ -1,67 +1,62 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { DashboardPage } from './page-objects/DashboardPage';
+import { MealsPage } from './page-objects/MealsPage';
 import { TasksPage } from './page-objects/TasksPage';
-import { login } from './utils/auth-helpers';
+import { createTestUser, login } from './utils/auth-helpers';
+import { daysFromNow, unique } from './utils/ui-helpers';
 import { faker } from '@faker-js/faker';
 
+// Notifications belong to the whole family, so each test that changes them gets its own
+async function loginWithNotification(page: Page) {
+    const user = { name: 'Notified User', email: faker.string.uuid() + '@example.com', password: 'TestPassword123!' };
+    await createTestUser(user);
+    await login(page, user);
+
+    const meals = new MealsPage(page);
+    await meals.goto();
+    await meals.addMeal({ name: 'Soup', type: 'lunch', date: daysFromNow(0) });
+
+    await new DashboardPage(page).openNotifications();
+    await expect(page.getByText(/"Soup" scheduled for lunch/)).toBeVisible();
+}
+
 test.describe('Notifications', () => {
-    let dashboardPage: DashboardPage;
-    let tasksPage: TasksPage;
-
-    test.beforeEach(async ({ page }) => {
-        await login(page);
-        dashboardPage = new DashboardPage(page);
-    });
-
     test('should display notifications panel', async ({ page }) => {
-        await dashboardPage.openNotifications();
-
-        // Notifications panel should be visible
-        await expect(page.getByText(/notification/i).first()).toBeVisible();
+        await login(page);
+        await new DashboardPage(page).openNotifications();
+        await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
     });
 
     test('should show notification when task is created', async ({ page }) => {
-        tasksPage = new TasksPage(page);
-        await dashboardPage.navigateToTasks();
+        await login(page);
+        const tasksPage = new TasksPage(page);
+        await tasksPage.goto();
 
-        const taskTitle = faker.lorem.words(3);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const dueDate = tomorrow.toISOString().split('T')[0];
+        const title = unique('Task');
+        await tasksPage.addTask({ title });
 
-        // Create a task
-        await tasksPage.addTask({
-            title: taskTitle,
-            dueDate: dueDate,
-        });
-
-        // Open notifications
-        await dashboardPage.openNotifications();
-
-        // Should see notification about the task
-        await expect(page.getByText(/task/i).or(page.getByText(taskTitle))).toBeVisible();
+        await new DashboardPage(page).openNotifications();
+        await expect(page.getByText(`Task "${title}" has been assigned`)).toBeVisible();
     });
 
     test('should mark notification as read', async ({ page }) => {
-        await dashboardPage.openNotifications();
+        await loginWithNotification(page);
+        const markAsRead = page.getByRole('button', { name: 'Mark as read' });
+        await expect(markAsRead).toHaveCount(1);
+        await markAsRead.click();
+        await expect(markAsRead).toHaveCount(0);
 
-        // Find an unread notification and mark as read
-        const notificationItem = page.locator('[role="listitem"]').first();
-        if (await notificationItem.isVisible()) {
-            const markReadButton = notificationItem.locator('button').first();
-            if (await markReadButton.isVisible()) {
-                await markReadButton.click();
-            }
-        }
+        // It is still read after a reload
+        await page.reload();
+        await new DashboardPage(page).openNotifications();
+        await expect(page.getByRole('button', { name: 'Clear read' })).toBeVisible();
+        await expect(markAsRead).toHaveCount(0);
     });
 
     test('should clear all notifications', async ({ page }) => {
-        await dashboardPage.openNotifications();
-
-        const clearAllButton = page.getByRole('button', { name: /clear all|dismiss all/i });
-        if (await clearAllButton.isVisible()) {
-            await clearAllButton.click();
-        }
+        await loginWithNotification(page);
+        await page.getByRole('button', { name: 'Mark all read' }).click();
+        await page.getByRole('button', { name: 'Clear read' }).click();
+        await expect(page.getByText('No notifications yet')).toBeVisible();
     });
 });
-

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { DashboardPage } from './page-objects/DashboardPage';
 import { ContactsPage } from './page-objects/ContactsPage';
 import { login } from './utils/auth-helpers';
+import { unique } from './utils/ui-helpers';
 import { faker } from '@faker-js/faker';
 
 test.describe('Contacts Management', () => {
@@ -20,7 +21,7 @@ test.describe('Contacts Management', () => {
     });
 
     test('should add a new contact', async () => {
-        const contactName = faker.person.fullName();
+        const contactName = unique('Contact');
 
         await contactsPage.addContact({
             name: contactName,
@@ -34,8 +35,8 @@ test.describe('Contacts Management', () => {
     });
 
     test('should edit a contact', async () => {
-        const originalName = faker.person.fullName();
-        const updatedName = faker.person.fullName();
+        const originalName = unique('Contact');
+        const updatedName = unique('Contact');
 
         // Add a contact
         await contactsPage.addContact({
@@ -56,7 +57,7 @@ test.describe('Contacts Management', () => {
     });
 
     test('should delete a contact', async () => {
-        const contactName = faker.person.fullName();
+        const contactName = unique('Contact');
 
         // Add a contact
         await contactsPage.addContact({
@@ -74,7 +75,7 @@ test.describe('Contacts Management', () => {
     });
 
     test('should mark contact as favorite', async () => {
-        const contactName = faker.person.fullName();
+        const contactName = unique('Contact');
 
         // Add a contact
         await contactsPage.addContact({
@@ -93,7 +94,7 @@ test.describe('Contacts Management', () => {
         const categories = ['Family', 'Friends', 'Medical', 'Services', 'Emergency'];
 
         for (const category of categories) {
-            const contactName = `${category} - ${faker.person.firstName()}`;
+            const contactName = unique(category);
             await contactsPage.addContact({
                 name: contactName,
                 category: category,

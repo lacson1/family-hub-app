@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { DashboardPage } from './page-objects/DashboardPage';
 import { FamilyTreePage } from './page-objects/FamilyTreePage';
 import { login } from './utils/auth-helpers';
+import { unique } from './utils/ui-helpers';
 import { faker } from '@faker-js/faker';
 
 test.describe('Family Tree Management', () => {
@@ -21,8 +22,8 @@ test.describe('Family Tree Management', () => {
     });
 
     test('should add a new family member', async () => {
-        const memberName = faker.person.fullName();
-        const memberRole = faker.person.jobTitle();
+        const memberName = unique('Member');
+        const memberRole = 'Sibling';
 
         await familyTreePage.addMember({
             name: memberName,
@@ -35,8 +36,8 @@ test.describe('Family Tree Management', () => {
     });
 
     test('should edit family member details', async () => {
-        const originalName = faker.person.fullName();
-        const updatedName = faker.person.fullName();
+        const originalName = unique('Member');
+        const updatedName = unique('Member');
         const originalRole = 'Parent';
 
         // Add a member first
@@ -57,7 +58,7 @@ test.describe('Family Tree Management', () => {
     });
 
     test('should delete a family member', async () => {
-        const memberName = faker.person.fullName();
+        const memberName = unique('Member');
 
         // Add a member
         await familyTreePage.addMember({
@@ -74,7 +75,7 @@ test.describe('Family Tree Management', () => {
     });
 
     test('should add member with complete details', async () => {
-        const memberName = faker.person.fullName();
+        const memberName = unique('Member');
 
         await familyTreePage.addMember({
             name: memberName,
@@ -87,8 +88,8 @@ test.describe('Family Tree Management', () => {
     });
 
     test('should create relationship between members', async () => {
-        const parent = faker.person.fullName();
-        const child = faker.person.fullName();
+        const parent = unique('Member');
+        const child = unique('Member');
 
         // Add two members
         await familyTreePage.addMember({
@@ -102,10 +103,19 @@ test.describe('Family Tree Management', () => {
         });
 
         // Create relationship
-        await familyTreePage.addRelationship(parent, child, 'parent');
+        await familyTreePage.addRelationship(parent, child, 'Parent of');
 
-        // Verify both members are visible
+        // The tree shows both members
         await familyTreePage.expectMemberVisible(parent);
+        await familyTreePage.expectMemberVisible(child);
+
+        // It shows a couple once
+        const spouse = unique('Member');
+        await familyTreePage.goto();
+        await familyTreePage.addMember({ name: spouse, role: 'Spouse' });
+        await familyTreePage.addRelationship(parent, spouse, 'Spouse');
+        await expect(familyTreePage.getMember(spouse)).toHaveCount(1);
+        await expect(familyTreePage.getMember(parent)).toHaveCount(1);
         await familyTreePage.expectMemberVisible(child);
     });
 });

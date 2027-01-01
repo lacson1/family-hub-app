@@ -28,6 +28,13 @@ interface FamilyRelationship {
     related_person_color?: string;
 }
 
+/** Who is whose parent: "A is parent of B" and "B is child of A" say the same */
+const getParentage = (r: FamilyRelationship) => {
+    if (r.relationship_type === 'parent') return { parentId: r.person_id, childId: r.related_person_id };
+    if (r.relationship_type === 'child') return { parentId: r.related_person_id, childId: r.person_id };
+    return null;
+};
+
 interface TreeNode {
     member: FamilyMember;
     spouse?: FamilyMember;
@@ -74,8 +81,10 @@ export function EnhancedFamilyTree({
 
         filteredMembers.forEach(member => {
             const hasParent = relationships.some(
-                r => r.related_person_id === member.id && r.relationship_type === 'parent' &&
-                    filteredMembers.some(m => m.id === r.person_id)
+                r => {
+                    const parentage = getParentage(r);
+                    return parentage?.childId === member.id && memberMap.has(parentage.parentId);
+                }
             );
 
             if (!hasParent && !processedNodes.has(member.id)) {
@@ -84,14 +93,13 @@ export function EnhancedFamilyTree({
             }
         });
 
-        if (roots.length === 0 && filteredMembers.length > 0) {
-            filteredMembers.forEach(member => {
-                if (!processedNodes.has(member.id)) {
-                    const node = buildNodeTree(member.id, memberMap, relationships, processedNodes);
-                    if (node) roots.push(node);
-                }
-            });
-        }
+        // Whoever is left is in a circle of parents, but still has to be shown
+        filteredMembers.forEach(member => {
+            if (!processedNodes.has(member.id)) {
+                const node = buildNodeTree(member.id, memberMap, relationships, processedNodes);
+                if (node) roots.push(node);
+            }
+        });
 
         return roots;
     };
@@ -115,24 +123,23 @@ export function EnhancedFamilyTree({
             ? (spouseRel.person_id === memberId ? spouseRel.related_person_id : spouseRel.person_id)
             : undefined;
         const spouse = spouseId ? memberMap.get(spouseId) : undefined;
+        // A couple is shown once, above the children of both
+        if (spouse) processedNodes.add(spouse.id);
 
-        const childRelationships = relationships.filter(
-            r => r.person_id === memberId && r.relationship_type === 'child'
-        );
-        const children: TreeNode[] = childRelationships
-            .map(r => {
-                if (!processedNodes.has(r.related_person_id)) {
-                    return buildNodeTree(r.related_person_id, memberMap, relationships, processedNodes);
+        const parentages = relationships.map(getParentage).filter(p => p !== null);
+        const children: TreeNode[] = parentages
+            .filter(p => p.parentId === memberId || p.parentId === spouse?.id)
+            .map(p => {
+                if (!processedNodes.has(p.childId)) {
+                    return buildNodeTree(p.childId, memberMap, relationships, processedNodes);
                 }
                 return null;
             })
             .filter((node): node is TreeNode => node !== null);
 
-        const parentRelationships = relationships.filter(
-            r => r.related_person_id === memberId && r.relationship_type === 'parent'
-        );
-        const parents = parentRelationships
-            .map(r => memberMap.get(r.person_id))
+        const parents = parentages
+            .filter(p => p.childId === memberId)
+            .map(p => memberMap.get(p.parentId))
             .filter((p): p is FamilyMember => p !== undefined);
 
         const siblingRelationships = relationships.filter(

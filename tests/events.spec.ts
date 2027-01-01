@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { DashboardPage } from './page-objects/DashboardPage';
 import { EventsPage } from './page-objects/EventsPage';
 import { login } from './utils/auth-helpers';
+import { daysFromNow, unique } from './utils/ui-helpers';
 import { faker } from '@faker-js/faker';
 
 test.describe('Events Management', () => {
@@ -21,10 +22,8 @@ test.describe('Events Management', () => {
     });
 
     test('should create a new event', async () => {
-        const eventTitle = faker.lorem.words(3);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const eventDate = tomorrow.toISOString().split('T')[0];
+        const eventTitle = unique('Event');
+        const eventDate = daysFromNow(1);
 
         await eventsPage.addEvent({
             title: eventTitle,
@@ -38,11 +37,9 @@ test.describe('Events Management', () => {
     });
 
     test('should edit an existing event', async () => {
-        const originalTitle = faker.lorem.words(3);
-        const updatedTitle = faker.lorem.words(3);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const eventDate = tomorrow.toISOString().split('T')[0];
+        const originalTitle = unique('Event');
+        const updatedTitle = unique('Event');
+        const eventDate = daysFromNow(1);
 
         // Create an event first
         await eventsPage.addEvent({
@@ -63,10 +60,8 @@ test.describe('Events Management', () => {
     });
 
     test('should delete an event', async () => {
-        const eventTitle = faker.lorem.words(3);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const eventDate = tomorrow.toISOString().split('T')[0];
+        const eventTitle = unique('Event');
+        const eventDate = daysFromNow(1);
 
         // Create an event
         await eventsPage.addEvent({
@@ -84,14 +79,12 @@ test.describe('Events Management', () => {
     });
 
     test('should create events of different types', async () => {
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const eventDate = tomorrow.toISOString().split('T')[0];
+        const eventDate = daysFromNow(1);
 
         const eventTypes = ['family', 'personal', 'work'];
 
         for (const type of eventTypes) {
-            const eventTitle = `${type} - ${faker.lorem.words(2)}`;
+            const eventTitle = unique(type);
             await eventsPage.addEvent({
                 title: eventTitle,
                 date: eventDate,

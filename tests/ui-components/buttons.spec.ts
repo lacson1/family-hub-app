@@ -1,577 +1,229 @@
 import { test, expect } from '@playwright/test';
-import { login, navigateTo } from '../utils/auth-helpers';
+import { expectOnPage, login, navigateTo } from '../utils/auth-helpers';
+import { ADD_FORMS, getDialog, getItemButton, openAddForm } from '../utils/ui-helpers';
+import { TasksPage } from '../page-objects/TasksPage';
+import { ShoppingPage } from '../page-objects/ShoppingPage';
+import { ContactsPage } from '../page-objects/ContactsPage';
+import { faker } from '@faker-js/faker';
 
 test.describe('Buttons - UI Components', () => {
     test.beforeEach(async ({ page }) => {
         await login(page);
-        await page.waitForLoadState('networkidle');
     });
 
     test.describe('Navigation Buttons', () => {
-        test('should navigate to Tasks page when Tasks button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Tasks');
-            await page.waitForLoadState('networkidle');
+        const pages = [
+            ['Tasks', 'Family Tasks'],
+            ['Shopping', 'Shopping List'],
+            ['Meals', 'Meals'],
+            ['Money', 'Money Management'],
+            ['Contacts', 'Contacts'],
+            ['Family', 'Family Members'],
+        ];
+        for (const [name, heading] of pages) {
+            test(`should navigate to ${name} page when ${name} button is clicked`, async ({ page }) => {
+                await navigateTo(page, name);
+                await expect(page.locator('main').getByRole('heading', { name: heading, exact: true })).toBeVisible();
+            });
+        }
 
-            // Verify URL or page content
-            expect(page.url()).toContain('tasks');
-        });
-
-        test('should navigate to Events page when Events button is clicked', async ({ page }) => {
+        test('should navigate to Calendar page when Calendar button is clicked', async ({ page }) => {
             await navigateTo(page, 'Calendar');
-            await page.waitForLoadState('networkidle');
-
-            expect(page.url()).toContain('events');
-        });
-
-        test('should navigate to Shopping page when Shopping button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Shopping');
-            await page.waitForLoadState('networkidle');
-
-            expect(page.url()).toContain('shopping');
-        });
-
-        test('should navigate to Meals page when Meals button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Meals');
-            await page.waitForLoadState('networkidle');
-
-            expect(page.url()).toContain('meals');
-        });
-
-        test('should navigate to Money page when Money button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Money');
-            await page.waitForLoadState('networkidle');
-
-            expect(page.url()).toContain('money');
-        });
-
-        test('should navigate to Contacts page when Contacts button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Contacts');
-            await page.waitForLoadState('networkidle');
-
-            expect(page.url()).toContain('contacts');
-        });
-
-        test('should navigate to Family Tree when Family button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Family');
-            await page.waitForLoadState('networkidle');
-
-            expect(page.url()).toContain('family');
+            await expect(page.locator('.fc')).toBeVisible();
         });
 
         test('should highlight active navigation button', async ({ page }) => {
-            // Click Tasks
             await navigateTo(page, 'Tasks');
-            await page.waitForLoadState('networkidle');
+            const current = page.locator('aside [aria-current="page"]');
+            await expect(current).toHaveCount(1);
+            await expect(current).toHaveText('Tasks');
 
-            // The Tasks button should have active styling
-            const tasksButton = page.locator('button, a').filter({ hasText: /^Tasks$/ }).first();
-            if (await tasksButton.count() > 0) {
-                const classes = await tasksButton.getAttribute('class');
-                // Active buttons typically have bg-blue or similar
-                expect(classes).toBeTruthy();
-            }
+            await navigateTo(page, 'Meals');
+            await expect(current).toHaveCount(1);
+            await expect(current).toHaveText('Meals');
         });
     });
 
     test.describe('Action Buttons - Add/Create', () => {
-        test('should open modal when Add Task button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Tasks');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                // Modal should be visible
-                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
-                await expect(modal).toBeVisible();
-            }
-        });
-
-        test('should open modal when Add Event button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Calendar');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /Add Event/i }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
-                await expect(modal).toBeVisible();
-            }
-        });
-
-        test('should open modal when Add Contact button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Contacts');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /Add Contact/i }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
-                await expect(modal).toBeVisible();
-            }
-        });
-
-        test('should open modal when Add Meal button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Meals');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /Add Meal/i }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
-                await expect(modal).toBeVisible();
-            }
-        });
+        for (const form of ADD_FORMS) {
+            test(`should open modal when ${form.button} button is clicked`, async ({ page }) => {
+                const dialog = await openAddForm(page, form.page);
+                await expect(dialog.locator('form')).toBeVisible();
+            });
+        }
     });
 
     test.describe('Action Buttons - Edit', () => {
         test('should show edit button on hover or in item actions', async ({ page }) => {
-            await navigateTo(page, 'Tasks');
-            await page.waitForLoadState('networkidle');
-            await page.waitForTimeout(1000);
-
-            // Look for edit buttons
-            const editButtons = page.locator('button[title*="Edit"], button[aria-label*="Edit"]');
-            if (await editButtons.count() > 0) {
-                await expect(editButtons.first()).toBeVisible();
-            }
+            const tasks = new TasksPage(page);
+            const title = `Edit button ${faker.string.uuid()}`;
+            await tasks.goto();
+            await tasks.addTask({ title });
+            await expect(getItemButton(page, title, 'Edit task')).toBeVisible();
         });
 
         test('should open edit modal when edit button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Contacts');
-            await page.waitForLoadState('networkidle');
-            await page.waitForTimeout(1000);
-
-            const editButtons = page.locator('button').filter({ hasText: /edit/i });
-            if (await editButtons.count() > 0) {
-                await editButtons.first().click();
-                await page.waitForTimeout(500);
-
-                // Modal or form should appear
-                const modal = page.locator('.fixed.inset-0, form');
-                if (await modal.count() > 0) {
-                    await expect(modal.first()).toBeVisible();
-                }
-            }
+            const shopping = new ShoppingPage(page);
+            const name = `Edit item ${faker.string.uuid()}`;
+            await shopping.goto();
+            await shopping.addItem({ name, quantity: '1' });
+            await getItemButton(page, name, 'Edit item').click();
+            await expect(shopping.itemNameInput).toHaveValue(name);
         });
     });
 
     test.describe('Action Buttons - Delete', () => {
         test('should show delete button in item actions', async ({ page }) => {
-            await navigateTo(page, 'Tasks');
-            await page.waitForLoadState('networkidle');
-            await page.waitForTimeout(1000);
-
-            // Look for delete buttons
-            const deleteButtons = page.locator('button[title*="Delete"], button[aria-label*="Delete"]');
-            if (await deleteButtons.count() > 0) {
-                await expect(deleteButtons.first()).toBeVisible();
-            }
+            const tasks = new TasksPage(page);
+            const title = `Delete button ${faker.string.uuid()}`;
+            await tasks.goto();
+            await tasks.addTask({ title });
+            await expect(getItemButton(page, title, 'Delete task')).toBeVisible();
         });
 
         test('should show confirmation dialog when delete button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Shopping');
-            await page.waitForLoadState('networkidle');
-            await page.waitForTimeout(1000);
-
-            const deleteButtons = page.locator('button').filter({ hasText: /delete/i });
-            if (await deleteButtons.count() > 0) {
-                await deleteButtons.first().click();
-                await page.waitForTimeout(500);
-
-                // Confirmation dialog should appear
-                const confirmDialog = page.locator('.fixed.inset-0.bg-black\\/25');
-                if (await confirmDialog.count() > 0) {
-                    await expect(confirmDialog).toBeVisible();
-                }
-            }
+            const shopping = new ShoppingPage(page);
+            const name = `Delete item ${faker.string.uuid()}`;
+            await shopping.goto();
+            await shopping.addItem({ name, quantity: '1' });
+            await getItemButton(page, name, 'Delete item').click();
+            await expect(getDialog(page)).toContainText('Confirm Delete');
+            await shopping.expectItemVisible(name);
         });
     });
 
     test.describe('Form Buttons - Submit and Cancel', () => {
         test('should have Submit button in add task form', async ({ page }) => {
-            await navigateTo(page, 'Tasks');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                // Submit button should be visible
-                const submitButton = page.locator('button[type="submit"]').first();
-                await expect(submitButton).toBeVisible();
-            }
+            const dialog = await openAddForm(page, 'Tasks');
+            await expect(dialog.getByRole('button', { name: 'Add Task', exact: true })).toHaveAttribute('type', 'submit');
         });
 
         test('should have Cancel button in forms', async ({ page }) => {
-            await navigateTo(page, 'Calendar');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /Add Event/i }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                // Cancel button should be visible
-                const cancelButton = page.locator('button').filter({ hasText: /cancel/i }).first();
-                await expect(cancelButton).toBeVisible();
-            }
+            const dialog = await openAddForm(page, 'Calendar');
+            await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
         });
 
         test('should close form when Cancel button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Contacts');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /Add Contact/i }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                // Click Cancel
-                const cancelButton = page.locator('button').filter({ hasText: /cancel/i }).first();
-                await cancelButton.click();
-                await page.waitForTimeout(500);
-
-                // Modal should be closed
-                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
-                await expect(modal).not.toBeVisible();
-            }
+            const dialog = await openAddForm(page, 'Contacts');
+            await dialog.getByRole('button', { name: 'Cancel' }).click();
+            await expect(dialog).toBeHidden();
         });
     });
 
     test.describe('Button Disabled States', () => {
-        test('should show disabled state on buttons when appropriate', async ({ page }) => {
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            // Check for any disabled buttons
-            const disabledButtons = page.locator('button:disabled');
-            // Just verify the selector works (count may be 0 if no buttons are disabled)
-            expect(await disabledButtons.count()).toBeGreaterThanOrEqual(0);
+        test.beforeEach(async ({ page }) => {
+            await navigateTo(page, 'UI Test');
         });
 
-        test('should not trigger action when disabled button is clicked', async ({ page }) => {
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            // Find disabled button if any
-            const disabledButton = page.locator('button:disabled').first();
-            if (await disabledButton.count() > 0) {
-                const url = page.url();
-
-                // Try to click (should have no effect)
-                await disabledButton.click({ force: true });
-                await page.waitForTimeout(300);
-
-                // URL should not change
-                expect(page.url()).toBe(url);
-            }
+        test('should show disabled state on buttons when appropriate', async ({ page }) => {
+            await expect(page.getByRole('button', { name: 'Disabled', exact: true })).toBeDisabled();
+            await expect(page.getByRole('button', { name: 'Primary Button' })).toBeEnabled();
         });
 
         test('should have proper visual styling for disabled buttons', async ({ page }) => {
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            const disabledButton = page.locator('button:disabled').first();
-            if (await disabledButton.count() > 0) {
-                // Disabled buttons typically have opacity or gray styling
-                const classes = await disabledButton.getAttribute('class');
-                expect(classes).toBeTruthy();
-            }
+            const disabledButton = page.getByRole('button', { name: 'Disabled', exact: true });
+            await expect(disabledButton).toHaveCSS('opacity', '0.5');
+            await expect(disabledButton).toHaveCSS('cursor', 'not-allowed');
         });
     });
 
     test.describe('Icon Buttons', () => {
         test('should have close button (X icon) in modals', async ({ page }) => {
-            await navigateTo(page, 'Tasks');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                // Close button with X icon
-                const closeButton = page.locator('button[aria-label="Close modal"]');
-                await expect(closeButton.first()).toBeVisible();
-            }
-        });
-
-        test('should close modal when X icon button is clicked', async ({ page }) => {
-            await navigateTo(page, 'Calendar');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /Add Event/i }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                // Click close button
-                const closeButton = page.locator('button[aria-label="Close modal"]').first();
-                await closeButton.click();
-                await page.waitForTimeout(300);
-
-                // Modal should be closed
-                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
-                await expect(modal).not.toBeVisible();
+            for (const form of ADD_FORMS) {
+                const dialog = await openAddForm(page, form.page);
+                await dialog.getByRole('button', { name: 'Close modal' }).click();
+                await expect(dialog).toBeHidden();
             }
         });
 
         test('should show notification icon button', async ({ page }) => {
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            // Look for notification button
-            const notificationButton = page.locator('button[aria-label*="notification" i]');
-            if (await notificationButton.count() > 0) {
-                await expect(notificationButton.first()).toBeVisible();
-            }
+            await expect(page.getByRole('button', { name: 'View notifications' })).toBeVisible();
         });
     });
 
     test.describe('Button Hover Effects', () => {
-        test('should show hover effect on navigation buttons', async ({ page }) => {
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            // Hover over Tasks button
-            const tasksButton = page.locator('button, a').filter({ hasText: /^Tasks$/ }).first();
-            if (await tasksButton.count() > 0) {
-                await tasksButton.hover();
-                await page.waitForTimeout(200);
-
-                // Button should be visible (hover state is visual)
-                await expect(tasksButton).toBeVisible();
-            }
-        });
-
-        test('should show hover effect on action buttons', async ({ page }) => {
+        test('should show hover effect on action buttons', async ({ page, isMobile }) => {
             await navigateTo(page, 'Tasks');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
-            if (await addButton.count() > 0) {
-                await addButton.hover();
-                await page.waitForTimeout(200);
-
-                await expect(addButton).toBeVisible();
-            }
+            const addButton = new TasksPage(page).addTaskButton;
+            const color = () => addButton.evaluate(el => getComputedStyle(el).backgroundColor);
+            const before = await color();
+            await addButton.hover();
+            // Touch screens don't hover
+            if (isMobile) expect(await color()).toBe(before);
+            else await expect.poll(color).not.toBe(before);
         });
     });
 
     test.describe('Button Keyboard Navigation', () => {
-        test('should focus button with Tab key', async ({ page }) => {
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            // Tab to first button
-            await page.keyboard.press('Tab');
-
-            // Check if a button is focused
-            const focusedElement = await page.evaluate(() => window.document.activeElement?.tagName);
-            expect(['BUTTON', 'A', 'INPUT']).toContain(focusedElement);
-        });
-
         test('should activate button with Enter key', async ({ page }) => {
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            // Tab to Tasks button
-            const tasksButton = page.locator('button, a').filter({ hasText: /^Tasks$/ }).first();
-            await tasksButton.focus();
-
-            // Press Enter
+            await page.locator('main').getByRole('button', { name: 'View All' }).nth(1).focus();
             await page.keyboard.press('Enter');
-            await page.waitForTimeout(500);
-
-            // Should navigate to Tasks
-            expect(page.url()).toContain('tasks');
+            await expectOnPage(page, 'Tasks');
         });
 
         test('should activate button with Space key', async ({ page }) => {
             await navigateTo(page, 'Tasks');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
-            if (await addButton.count() > 0) {
-                await addButton.focus();
-
-                // Press Space
-                await page.keyboard.press('Space');
-                await page.waitForTimeout(500);
-
-                // Modal should open
-                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
-                await expect(modal).toBeVisible();
-            }
-        });
-    });
-
-    test.describe('Button Visual Feedback', () => {
-        test('should show press animation on button click', async ({ page }) => {
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            // Click Tasks button
-            const tasksButton = page.locator('button, a').filter({ hasText: /^Tasks$/ }).first();
-            if (await tasksButton.count() > 0) {
-                // Check for btn-press class
-                const classes = await tasksButton.getAttribute('class');
-                // btn-press class is used for press animation
-                expect(classes).toBeTruthy();
-            }
-        });
-
-        test('should have shadow effect on primary buttons', async ({ page }) => {
-            await navigateTo(page, 'Tasks');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
-            if (await addButton.count() > 0) {
-                // Primary buttons typically have shadow classes
-                const classes = await addButton.getAttribute('class');
-                expect(classes).toBeTruthy();
-            }
+            await new TasksPage(page).addTaskButton.focus();
+            await page.keyboard.press('Space');
+            await expect(getDialog(page)).toBeVisible();
         });
     });
 
     test.describe('Button Groups', () => {
         test('should show button group in forms (Cancel and Submit)', async ({ page }) => {
-            await navigateTo(page, 'Calendar');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /Add Event/i }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                // Both buttons should be visible
-                const cancelButton = page.locator('button').filter({ hasText: /cancel/i }).first();
-                const submitButton = page.locator('button[type="submit"]').first();
-
-                await expect(cancelButton).toBeVisible();
-                await expect(submitButton).toBeVisible();
+            for (const form of ADD_FORMS) {
+                const dialog = await openAddForm(page, form.page);
+                await expect(dialog.locator('button[type="submit"]')).toBeVisible();
+                await dialog.getByRole('button', { name: 'Cancel' }).click();
+                await expect(dialog).toBeHidden();
             }
         });
 
         test('should show button group in confirm dialogs', async ({ page }) => {
-            await navigateTo(page, 'Shopping');
-            await page.waitForLoadState('networkidle');
-            await page.waitForTimeout(1000);
-
-            const deleteButtons = page.locator('button').filter({ hasText: /delete/i });
-            if (await deleteButtons.count() > 0) {
-                await deleteButtons.first().click();
-                await page.waitForTimeout(500);
-
-                // Confirm dialog buttons
-                const cancelButton = page.locator('button').filter({ hasText: /cancel/i }).first();
-                const confirmButton = page.locator('button').filter({ hasText: /confirm|delete/i }).first();
-
-                if (await cancelButton.count() > 0 && await confirmButton.count() > 0) {
-                    await expect(cancelButton).toBeVisible();
-                    await expect(confirmButton).toBeVisible();
-                }
-            }
+            const contacts = new ContactsPage(page);
+            const name = `Confirm ${faker.string.uuid()}`;
+            await contacts.goto();
+            await contacts.addContact({ name, category: 'Other' });
+            await getItemButton(page, name, 'Delete contact').click();
+            await expect(getDialog(page).getByRole('button', { name: 'Cancel' })).toBeVisible();
+            await expect(getDialog(page).getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
         });
     });
 
     test.describe('Special Buttons', () => {
         test('should show profile button or user menu button', async ({ page }) => {
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            // Look for profile/settings button
-            const profileButton = page.locator('button[aria-label*="Profile"], button[title*="Profile"]');
-            if (await profileButton.count() > 0) {
-                await expect(profileButton.first()).toBeVisible();
-            }
+            const menuButton = page.getByRole('button', { name: 'Open menu' });
+            if (await menuButton.isVisible()) await menuButton.click();
+            await page.locator('aside').getByRole('button').last().click();
+            await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
         });
 
-        test('should show bottom navigation buttons on mobile view', async ({ page }) => {
-            // Set mobile viewport
+        test('should open the navigation from the menu button on mobile view', async ({ page }) => {
             await page.setViewportSize({ width: 375, height: 667 });
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            // Bottom navigation should be visible on mobile
-            const bottomNav = page.locator('nav').last();
-            if (await bottomNav.count() > 0) {
-                await expect(bottomNav).toBeVisible();
-            }
-        });
-
-        test('should have PWA install button when applicable', async ({ page }) => {
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            // PWA install prompt button may or may not be visible
-            const installButton = page.locator('button').filter({ hasText: /install/i });
-            // Just check if selector works
-            expect(await installButton.count()).toBeGreaterThanOrEqual(0);
+            await expect(page.locator('aside')).not.toBeInViewport();
+            await page.getByRole('button', { name: 'Open menu' }).click();
+            await expect(page.locator('aside').getByRole('button', { name: 'Tasks', exact: true })).toBeInViewport();
         });
     });
 
     test.describe('Button Loading States', () => {
-        test('should show loading state during form submission', async ({ page }) => {
-            await navigateTo(page, 'Contacts');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /Add Contact/i }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                // Fill form quickly
-                const nameInput = page.locator('input[type="text"]').first();
-                await nameInput.fill('Test Name');
-
-                // Submit
-                const submitButton = page.locator('button[type="submit"]').first();
-
-                // Button might show loading state (spinner, disabled, etc.)
-                await submitButton.click();
-
-                // Button should be visible during submission
-                await expect(submitButton).toBeVisible();
-            }
+        test('should show loading state during an action', async ({ page }) => {
+            await navigateTo(page, 'UI Test');
+            await page.getByRole('button', { name: 'Click to Load' }).click();
+            await expect(page.getByRole('button', { name: 'Loading...' })).toBeVisible();
+            await expect(page.getByRole('button', { name: 'Click to Load' })).toBeVisible();
         });
     });
 
     test.describe('Button Accessibility', () => {
-        test('should have aria-label on icon-only buttons', async ({ page }) => {
-            await navigateTo(page, 'Tasks');
-            await page.waitForLoadState('networkidle');
-
-            const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
-            if (await addButton.count() > 0) {
-                await addButton.click();
-                await page.waitForTimeout(500);
-
-                // Close button should have aria-label
-                const closeButton = page.locator('button[aria-label="Close modal"]');
-                await expect(closeButton.first()).toBeVisible();
+        test('should have a name on every button', async ({ page }) => {
+            for (const { page: name } of ADD_FORMS) {
+                await navigateTo(page, name);
+                const unnamed = await page.locator('button:visible').evaluateAll(buttons => buttons
+                    .filter(button => !(button.textContent?.trim() || button.getAttribute('aria-label') || button.getAttribute('title')))
+                    .map(button => button.outerHTML));
+                expect(unnamed, name).toEqual([]);
             }
-        });
-
-        test('should have title attribute on buttons for tooltips', async ({ page }) => {
-            await page.goto('/');
-            await page.waitForLoadState('networkidle');
-
-            // Check for buttons with title attributes
-            const buttonsWithTitle = page.locator('button[title]');
-            // Just verify we can query for them
-            expect(await buttonsWithTitle.count()).toBeGreaterThanOrEqual(0);
         });
     });
 });
-

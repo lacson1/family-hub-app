@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import http from 'http';
 import cookieParser from 'cookie-parser';
 import { requireAuth } from './middleware/auth';
+import { announceChanges } from './middleware/announceChanges';
 import { requireCsrf } from './middleware/csrf';
 import { apiLimiter, signInLimiter } from './middleware/rateLimit';
 import { initDatabase } from './database/init';
@@ -60,11 +61,11 @@ app.use('/api/auth/login', signInLimiter);
 app.use(requireCsrf);
 
 // Routes
-app.use('/api/tasks', requireAuth, tasksRouter);
-app.use('/api/events', requireAuth, eventsRouter);
+app.use('/api/tasks', requireAuth, announceChanges('task_update'), tasksRouter);
+app.use('/api/events', requireAuth, announceChanges('event_update'), eventsRouter);
 app.use('/api/family-members', requireAuth, familyMembersRouter);
-app.use('/api/shopping-items', requireAuth, shoppingItemsRouter);
-app.use('/api/meals', requireAuth, mealsRouter);
+app.use('/api/shopping-items', requireAuth, announceChanges('shopping_update'), shoppingItemsRouter);
+app.use('/api/meals', requireAuth, announceChanges('meal_update'), mealsRouter);
 app.use('/api/family-relationships', requireAuth, familyRelationshipsRouter);
 app.use('/api/transactions', requireAuth, transactionsRouter);
 app.use('/api/budgets', requireAuth, budgetsRouter);

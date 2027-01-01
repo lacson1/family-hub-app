@@ -1,130 +1,103 @@
 import { Page, expect } from '@playwright/test';
+import { navigateTo } from '../utils/auth-helpers';
+import { confirmDelete, getDialog, getItemButton, submitDialog } from '../utils/ui-helpers';
 
+/** Members are managed on the Family page, and their relationships on the Family Tree page */
 export class FamilyTreePage {
     constructor(private page: Page) { }
 
-    // Locators
     get addMemberButton() {
-        return this.page.getByRole('button', { name: /add member|new member|\+/i });
-    }
-
-    get memberNameInput() {
-        return this.page.getByPlaceholder(/name/i);
-    }
-
-    get memberRoleInput() {
-        return this.page.getByPlaceholder(/role/i);
-    }
-
-    get memberColorInput() {
-        return this.page.locator('input[type="color"]').first();
-    }
-
-    get memberPhoneInput() {
-        return this.page.getByPlaceholder(/phone/i);
-    }
-
-    get memberEmailInput() {
-        return this.page.getByPlaceholder(/email/i);
-    }
-
-    get memberBirthDateInput() {
-        return this.page.locator('input[type="date"]').first();
-    }
-
-    get saveMemberButton() {
-        return this.page.getByRole('button', { name: /save|create|add/i });
+        return this.page.locator('main').getByRole('button', { name: 'Add Member', exact: true });
     }
 
     get addRelationshipButton() {
-        return this.page.getByRole('button', { name: /add relationship/i });
+        return this.page.locator('main').getByRole('button', { name: 'Add Relationship', exact: true });
+    }
+
+    get memberNameInput() {
+        return getDialog(this.page).getByPlaceholder('Enter full name...');
+    }
+
+    get memberPhoneInput() {
+        return getDialog(this.page).getByPlaceholder('(123) 456-7890');
+    }
+
+    get memberEmailInput() {
+        return getDialog(this.page).getByPlaceholder('email@example.com');
     }
 
     getMember(name: string) {
-        return this.page.getByText(name);
+        return this.page.locator('main').getByText(name, { exact: true });
     }
 
-    getEditButton(name: string) {
-        return this.page.locator(`button[aria-label*="edit" i]:near(:text("${name}"))`).first();
-    }
-
-    getDeleteButton(name: string) {
-        return this.page.locator(`button[aria-label*="delete" i]:near(:text("${name}"))`).first();
-    }
-
-    // Actions
     async goto() {
-        await this.page.goto('/');
-        await this.page.waitForLoadState('networkidle');
-        // Navigate to family tree from dashboard
-        await this.page.getByRole('button', { name: /family/i }).first().click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Family');
+    }
+
+    async gotoTree() {
+        await navigateTo(this.page, 'Family Tree');
+    }
+
+    private async chooseRole(role: string) {
+        await getDialog(this.page).getByRole('button', { name: role, exact: true }).click();
+    }
+
+    private async showAdditionalInformation() {
+        await getDialog(this.page).getByRole('button', { name: 'Show Additional Information' }).click();
     }
 
     async addMember(member: { name: string; role: string; phone?: string; email?: string }) {
         await this.addMemberButton.click();
         await this.memberNameInput.fill(member.name);
-        await this.memberRoleInput.fill(member.role);
-
-        if (member.phone) {
-            await this.memberPhoneInput.fill(member.phone);
-        }
-
-        if (member.email) {
-            await this.memberEmailInput.fill(member.email);
-        }
-
-        await this.saveMemberButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await this.chooseRole(member.role);
+        if (member.phone || member.email) await this.showAdditionalInformation();
+        if (member.phone) await this.memberPhoneInput.fill(member.phone);
+        if (member.email) await this.memberEmailInput.fill(member.email);
+        await submitDialog(this.page);
     }
 
     async editMember(oldName: string, newData: { name?: string; role?: string; phone?: string }) {
-        await this.getEditButton(oldName).click();
-
-        if (newData.name) {
-            await this.memberNameInput.clear();
-            await this.memberNameInput.fill(newData.name);
-        }
-
-        if (newData.role) {
-            await this.memberRoleInput.clear();
-            await this.memberRoleInput.fill(newData.role);
-        }
-
-        if (newData.phone) {
-            await this.memberPhoneInput.fill(newData.phone);
-        }
-
-        await this.saveMemberButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await getItemButton(this.page, oldName, 'Edit family member').click();
+        if (newData.name) await this.memberNameInput.fill(newData.name);
+        if (newData.role) await this.chooseRole(newData.role);
+        if (newData.phone) await this.showAdditionalInformation();
+        if (newData.phone) await this.memberPhoneInput.fill(newData.phone);
+        await submitDialog(this.page);
     }
 
     async deleteMember(name: string) {
-        await this.getDeleteButton(name).click();
-        const confirmButton = this.page.getByRole('button', { name: /confirm|yes|delete/i });
-        if (await confirmButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-            await confirmButton.click();
-        }
-        await this.page.waitForLoadState('networkidle');
+        await getItemButton(this.page, name, 'Delete family member').click();
+        await confirmDelete(this.page);
     }
 
-    async addRelationship(person1: string, person2: string, type: string) {
+    async openRelationshipForm() {
+        await this.gotoTree();
         await this.addRelationshipButton.click();
-        // Fill relationship form - exact selectors depend on UI implementation
-        await this.page.locator('select').first().selectOption({ label: person1 });
-        await this.page.locator('select').nth(1).selectOption({ label: person2 });
-        await this.page.locator('select').nth(2).selectOption({ label: type });
-        await this.saveMemberButton.click();
-        await this.page.waitForLoadState('networkidle');
+        return getDialog(this.page);
     }
 
-    // Assertions
+    /** Fill in the relationship form, with members by name */
+    async fillRelationship(person1: string, person2: string, type: 'Parent of' | 'Child of' | 'Spouse' | 'Sibling') {
+        const dialog = getDialog(this.page);
+        await dialog.getByRole('button', { name: type }).click();
+        for (const [id, name] of [['#person', person1], ['#relatedPerson', person2]]) {
+            const select = dialog.locator(id);
+            const value = await select.locator('option', { hasText: name }).first().getAttribute('value');
+            await select.selectOption(value);
+        }
+    }
+
+    async addRelationship(...relationship: Parameters<FamilyTreePage['fillRelationship']>) {
+        await this.openRelationshipForm();
+        await this.fillRelationship(...relationship);
+        await submitDialog(this.page);
+    }
+
     async expectMemberVisible(name: string) {
-        await expect(this.getMember(name)).toBeVisible();
+        await expect(this.getMember(name).first()).toBeVisible();
     }
 
     async expectMemberNotVisible(name: string) {
-        await expect(this.getMember(name)).not.toBeVisible();
+        await expect(this.getMember(name)).toHaveCount(0);
     }
 }
-

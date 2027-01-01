@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { body, validationResult, query } from 'express-validator';
 import pool from '../database/db';
 import { requireFamily, type FamilyRequest } from '../middleware/family';
+import { announceChanges } from '../middleware/announceChanges';
 import { recordUploads } from '../services/uploads';
 import { attachmentFilter } from '../middleware/attachmentFilter';
 import multer from 'multer';
@@ -9,6 +10,7 @@ import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
 const router = Router();
+const announceMessages = announceChanges('message_update');
 
 // Every route here is scoped to the caller's active family
 router.use(requireFamily);
@@ -94,6 +96,7 @@ router.get('/:id', async (req: FamilyRequest, res: Response) => {
 // Create message
 router.post(
     '/',
+    announceMessages,
     [
         body('sender_id').trim().notEmpty().withMessage('Sender ID is required'),
         body('recipient_id').trim().notEmpty().withMessage('Recipient ID is required'),
@@ -142,7 +145,7 @@ router.post(
 );
 
 // Mark message as read
-router.put('/:id/read', async (req: FamilyRequest, res: Response) => {
+router.put('/:id/read', announceMessages, async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
 
@@ -165,6 +168,7 @@ router.put('/:id/read', async (req: FamilyRequest, res: Response) => {
 // Edit message
 router.put(
     '/:id',
+    announceMessages,
     [
         body('content').trim().notEmpty().withMessage('Content is required'),
     ],
@@ -199,7 +203,7 @@ router.put(
 );
 
 // Delete message (soft delete)
-router.delete('/:id', async (req: FamilyRequest, res: Response) => {
+router.delete('/:id', announceMessages, async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
 

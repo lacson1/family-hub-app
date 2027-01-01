@@ -15,6 +15,8 @@ interface FamilyRecord {
   family_id?: string | null;
 }
 
+export type UpdateType = 'task_update' | 'event_update' | 'shopping_update' | 'meal_update' | 'message_update';
+
 interface WebSocketMessage {
   type: string;
   payload?: unknown;
@@ -144,13 +146,13 @@ class WebSocketManager {
     }
   }
 
-  // Broadcast to the current members of a family, optionally skipping the sender
-  async broadcastToFamily(familyId: string | null | undefined, message: WebSocketMessage, exceptUserId?: string): Promise<void> {
+  // Broadcast to the current members of a family
+  async broadcastToFamily(familyId: string | null | undefined, message: WebSocketMessage): Promise<void> {
     if (!familyId) return;
     try {
       const { rows } = await pool.query('SELECT user_id FROM user_families WHERE family_id = $1', [familyId]);
       for (const { user_id } of rows) {
-        if (user_id !== exceptUserId) this.broadcastToUser(user_id, message);
+        this.broadcastToUser(user_id, message);
       }
     } catch (error) {
       console.error('Error broadcasting to family:', error);
@@ -167,45 +169,9 @@ class WebSocketManager {
     }
   }
 
-  // Broadcast specific event types
-  broadcastTaskUpdate(task: FamilyRecord, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
-    const message: WebSocketMessage = {
-      type: 'task_update',
-      payload: { task, action },
-      userId
-    };
-
-    return this.broadcastToFamily(task.family_id, message, userId);
-  }
-
-  broadcastEventUpdate(event: FamilyRecord, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
-    const message: WebSocketMessage = {
-      type: 'event_update',
-      payload: { event, action },
-      userId
-    };
-
-    return this.broadcastToFamily(event.family_id, message, userId);
-  }
-
-  broadcastShoppingUpdate(item: FamilyRecord, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
-    const message: WebSocketMessage = {
-      type: 'shopping_update',
-      payload: { item, action },
-      userId
-    };
-
-    return this.broadcastToFamily(item.family_id, message, userId);
-  }
-
-  broadcastMealUpdate(meal: FamilyRecord, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
-    const message: WebSocketMessage = {
-      type: 'meal_update',
-      payload: { meal, action },
-      userId
-    };
-
-    return this.broadcastToFamily(meal.family_id, message, userId);
+  // Tell a family that some of its records changed, so open pages reload them
+  broadcastUpdate(type: UpdateType, familyId: string | undefined, action: 'created' | 'updated' | 'deleted'): Promise<void> {
+    return this.broadcastToFamily(familyId, { type, payload: { action, family_id: familyId } });
   }
 
   broadcastMessageNotification(message: unknown, recipientId: string): void {

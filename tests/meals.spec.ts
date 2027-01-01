@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { DashboardPage } from './page-objects/DashboardPage';
 import { MealsPage } from './page-objects/MealsPage';
 import { login } from './utils/auth-helpers';
+import { daysFromNow, unique } from './utils/ui-helpers';
 import { faker } from '@faker-js/faker';
 
 test.describe('Meal Planning', () => {
@@ -20,24 +21,24 @@ test.describe('Meal Planning', () => {
     });
 
     test('should add a new meal', async () => {
-        const mealName = faker.lorem.words(2);
-        const today = new Date().toISOString().split('T')[0];
+        const mealName = unique('Meal');
+        const today = daysFromNow(0);
 
         await mealsPage.addMeal({
             name: mealName,
             type: 'dinner',
             date: today,
             notes: faker.lorem.sentence(),
-            servings: '4',
+            prepTime: '30 min',
         });
 
         await mealsPage.expectMealVisible(mealName);
     });
 
     test('should edit a meal', async () => {
-        const originalName = faker.lorem.words(2);
-        const updatedName = faker.lorem.words(2);
-        const today = new Date().toISOString().split('T')[0];
+        const originalName = unique('Meal');
+        const updatedName = unique('Meal');
+        const today = daysFromNow(0);
 
         // Add a meal
         await mealsPage.addMeal({
@@ -58,8 +59,8 @@ test.describe('Meal Planning', () => {
     });
 
     test('should delete a meal', async () => {
-        const mealName = faker.lorem.words(2);
-        const today = new Date().toISOString().split('T')[0];
+        const mealName = unique('Meal');
+        const today = daysFromNow(0);
 
         // Add a meal
         await mealsPage.addMeal({
@@ -77,11 +78,11 @@ test.describe('Meal Planning', () => {
     });
 
     test('should create meals of different types', async () => {
-        const today = new Date().toISOString().split('T')[0];
+        const today = daysFromNow(0);
         const mealTypes = ['breakfast', 'lunch', 'dinner', 'snack'];
 
         for (const type of mealTypes) {
-            const mealName = `${type} - ${faker.lorem.words(2)}`;
+            const mealName = unique(type);
             await mealsPage.addMeal({
                 name: mealName,
                 type: type,
@@ -93,8 +94,8 @@ test.describe('Meal Planning', () => {
     });
 
     test('should mark meal as favorite', async () => {
-        const mealName = faker.lorem.words(2);
-        const today = new Date().toISOString().split('T')[0];
+        const mealName = unique('Meal');
+        const today = daysFromNow(0);
 
         // Add a meal
         await mealsPage.addMeal({
@@ -105,6 +106,7 @@ test.describe('Meal Planning', () => {
 
         // Mark as favorite
         await mealsPage.markAsFavorite(mealName);
+        await mealsPage.filterFavorites();
 
         await mealsPage.expectMealVisible(mealName);
     });

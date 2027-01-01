@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import pool from '../database/db';
 import { requireFamily, type FamilyRequest } from '../middleware/family';
+import { wsManager } from '../realtime/websocket';
 
 const router = Router();
 
@@ -246,6 +247,7 @@ router.post('/:id/add-to-shopping', async (req: FamilyRequest, res: Response) =>
             );
             addedItems.push(result.rows[0]);
         }
+        wsManager.broadcastUpdate('shopping_update', req.familyId, 'created');
 
         res.json({
             message: `Added ${addedItems.length} items to shopping list`,

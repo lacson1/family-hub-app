@@ -186,7 +186,7 @@ export function AuthPage() {
 
                         {/* Error message */}
                         {error && (
-                            <div className="bg-red-50/80 border-2 border-red-200 text-red-700 px-6 py-4 rounded-2xl text-sm font-medium animate-scale-in">
+                            <div role="alert" className="bg-red-50/80 border-2 border-red-200 text-red-700 px-6 py-4 rounded-2xl text-sm font-medium animate-scale-in">
                                 {error}
                             </div>
                         )}

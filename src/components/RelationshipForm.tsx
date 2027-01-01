@@ -31,11 +31,6 @@ export function RelationshipForm({ familyMembers, onSubmit, onCancel }: Relation
             return;
         }
 
-        if (personId === relatedPersonId) {
-            alert('A person cannot have a relationship with themselves');
-            return;
-        }
-
         onSubmit({
             person_id: personId,
             related_person_id: relatedPersonId,
@@ -99,7 +94,11 @@ export function RelationshipForm({ familyMembers, onSubmit, onCancel }: Relation
                 <select
                     id="person"
                     value={personId}
-                    onChange={(e) => setPersonId(e.target.value)}
+                    onChange={(e) => {
+                        setPersonId(e.target.value);
+                        // Nobody is related to themselves
+                        if (e.target.value === relatedPersonId) setRelatedPersonId('');
+                    }}
                     className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 transition-all bg-white"
                     required
                 >

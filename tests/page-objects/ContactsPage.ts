@@ -1,130 +1,78 @@
 import { Page, expect } from '@playwright/test';
+import { navigateTo } from '../utils/auth-helpers';
+import { confirmDelete, getDialog, getItemButton, submitDialog } from '../utils/ui-helpers';
 
 export class ContactsPage {
     constructor(private page: Page) { }
 
-    // Locators
     get addContactButton() {
-        return this.page.getByRole('button', { name: /add contact|new contact|\+/i });
+        return this.page.locator('main').getByRole('button', { name: 'Add Contact', exact: true });
     }
 
     get contactNameInput() {
-        return this.page.getByPlaceholder(/name/i);
+        return getDialog(this.page).getByPlaceholder('John Smith');
     }
 
     get contactCategorySelect() {
-        return this.page.locator('select[name*="category" i]').first();
+        return getDialog(this.page).getByLabel('Contact category');
     }
 
     get contactPhoneInput() {
-        return this.page.getByPlaceholder(/phone/i);
+        return getDialog(this.page).getByPlaceholder('(555) 123-4567').first();
     }
 
     get contactEmailInput() {
-        return this.page.getByPlaceholder(/email/i);
+        return getDialog(this.page).getByPlaceholder('john@example.com');
     }
 
     get contactAddressInput() {
-        return this.page.getByPlaceholder(/address/i);
+        return getDialog(this.page).getByPlaceholder(/123 Main St/);
     }
 
-    get contactNotesInput() {
-        return this.page.getByPlaceholder(/notes/i);
-    }
-
-    get saveContactButton() {
-        return this.page.getByRole('button', { name: /save|create|add/i });
-    }
-
+    // Favorites are listed twice: under favorites and under all contacts
     getContact(name: string) {
-        return this.page.getByText(name);
+        return this.page.locator('main').getByRole('heading', { name, exact: true });
     }
 
-    getEditButton(name: string) {
-        return this.page.locator(`button[aria-label*="edit" i]:near(:text("${name}"))`).first();
-    }
-
-    getDeleteButton(name: string) {
-        return this.page.locator(`button[aria-label*="delete" i]:near(:text("${name}"))`).first();
-    }
-
-    getFavoriteButton(name: string) {
-        return this.page.locator(`button[aria-label*="favorite" i]:near(:text("${name}"))`).first();
-    }
-
-    // Actions
     async goto() {
-        await this.page.goto('/');
-        await this.page.waitForLoadState('networkidle');
-        // Navigate to contacts from dashboard
-        await this.page.getByRole('button', { name: /contacts/i }).first().click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Contacts');
     }
 
     async addContact(contact: { name: string; category: string; phone?: string; email?: string; address?: string }) {
         await this.addContactButton.click();
         await this.contactNameInput.fill(contact.name);
-        await this.contactCategorySelect.selectOption({ label: contact.category });
-
-        if (contact.phone) {
-            await this.contactPhoneInput.fill(contact.phone);
-        }
-
-        if (contact.email) {
-            await this.contactEmailInput.fill(contact.email);
-        }
-
-        if (contact.address) {
-            await this.contactAddressInput.fill(contact.address);
-        }
-
-        await this.saveContactButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await this.contactCategorySelect.selectOption(contact.category);
+        if (contact.phone) await this.contactPhoneInput.fill(contact.phone);
+        if (contact.email) await this.contactEmailInput.fill(contact.email);
+        if (contact.address) await this.contactAddressInput.fill(contact.address);
+        await submitDialog(this.page);
     }
 
     async editContact(oldName: string, newData: { name?: string; phone?: string; email?: string }) {
-        await this.getEditButton(oldName).click();
-
-        if (newData.name) {
-            await this.contactNameInput.clear();
-            await this.contactNameInput.fill(newData.name);
-        }
-
-        if (newData.phone) {
-            await this.contactPhoneInput.clear();
-            await this.contactPhoneInput.fill(newData.phone);
-        }
-
-        if (newData.email) {
-            await this.contactEmailInput.clear();
-            await this.contactEmailInput.fill(newData.email);
-        }
-
-        await this.saveContactButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await this.getContact(oldName)
+            .locator('xpath=ancestor::*[.//button[@aria-label="Delete contact"]][1]')
+            .getByRole('button', { name: 'Edit', exact: true }).click();
+        if (newData.name) await this.contactNameInput.fill(newData.name);
+        if (newData.phone) await this.contactPhoneInput.fill(newData.phone);
+        if (newData.email) await this.contactEmailInput.fill(newData.email);
+        await submitDialog(this.page);
     }
 
     async deleteContact(name: string) {
-        await this.getDeleteButton(name).click();
-        const confirmButton = this.page.getByRole('button', { name: /confirm|yes|delete/i });
-        if (await confirmButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-            await confirmButton.click();
-        }
-        await this.page.waitForLoadState('networkidle');
+        await getItemButton(this.page, name, 'Delete contact').click();
+        await confirmDelete(this.page);
     }
 
     async markAsFavorite(name: string) {
-        await this.getFavoriteButton(name).click();
-        await this.page.waitForLoadState('networkidle');
+        await getItemButton(this.page, name, 'Favorite contact').click();
+        await expect(this.getContact(name)).toHaveCount(2);
     }
 
-    // Assertions
     async expectContactVisible(name: string) {
-        await expect(this.getContact(name)).toBeVisible();
+        await expect(this.getContact(name).first()).toBeVisible();
     }
 
     async expectContactNotVisible(name: string) {
-        await expect(this.getContact(name)).not.toBeVisible();
+        await expect(this.getContact(name)).toHaveCount(0);
     }
 }
-

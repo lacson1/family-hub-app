@@ -1,6 +1,7 @@
 import { Camera, User } from 'lucide-react';
 import { useState } from 'react';
 import { useFileUrl } from '../hooks/useFileUrl';
+import { createPreviewUrl } from '../utils/filePreview';
 
 interface AvatarProps {
     name: string;
@@ -51,7 +52,7 @@ export function Avatar({
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file && onAvatarChange) {
-            onAvatarChange(URL.createObjectURL(file), file);
+            onAvatarChange(createPreviewUrl(file), file);
             setImageError(false);
         }
     };

@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react'
 import { MessageSquare, AlertCircle, User, Paperclip } from 'lucide-react'
 import { MessageAttachment } from './MessageAttachment'
 import { ATTACHMENT_ACCEPT, getAttachmentError } from '../utils/attachments'
+import { createPreviewUrl } from '../utils/filePreview'
 
 interface MessageFormProps {
     onSubmit: (message: {
@@ -62,7 +63,7 @@ export const MessageForm: React.FC<MessageFormProps> = ({
         }
 
         // Create preview URL
-        const url = URL.createObjectURL(file)
+        const url = createPreviewUrl(file)
         setAttachment({
             url,
             type: file.type,

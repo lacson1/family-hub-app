@@ -1,5 +1,6 @@
 import React from 'react'
 import { X } from 'lucide-react'
+import { useDialog } from '../hooks/useDialog'
 
 interface ModalProps {
     isOpen: boolean
@@ -9,11 +10,19 @@ interface ModalProps {
 }
 
 export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }) => {
+    const dialogRef = useDialog(isOpen, onClose)
     if (!isOpen) return null
 
     return (
         <div className="fixed inset-0 bg-black/25 flex items-center justify-center z-50 animate-fade-in">
-            <div className="bg-white rounded-2xl shadow-large max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto animate-scale-in">
+            <div
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label={title}
+                tabIndex={-1}
+                className="bg-white rounded-2xl shadow-large max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto animate-scale-in outline-none"
+            >
                 <div className="flex items-center justify-between p-6 border-b border-gray-100">
                     <h2 className="text-xl font-semibold text-gray-900">{title}</h2>
                     <button
@@ -52,11 +61,19 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     confirmText = 'Confirm',
     cancelText = 'Cancel'
 }) => {
+    const dialogRef = useDialog(isOpen, onClose)
     if (!isOpen) return null
 
     return (
         <div className="fixed inset-0 bg-black/25 flex items-center justify-center z-50 animate-fade-in">
-            <div className="bg-white rounded-2xl shadow-large max-w-sm w-full mx-4 animate-scale-in">
+            <div
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label={title}
+                tabIndex={-1}
+                className="bg-white rounded-2xl shadow-large max-w-sm w-full mx-4 animate-scale-in outline-none"
+            >
                 <div className="p-6">
                     <h3 className="text-lg font-semibold text-gray-900 mb-2">{title}</h3>
                     <p className="text-gray-600 mb-6 leading-relaxed">{message}</p>
@@ -97,7 +114,7 @@ export const Toast: React.FC<ToastProps> = ({ message, type, isVisible, onClose 
     }
 
     return (
-        <div className="fixed top-4 right-4 z-50 animate-slide-up">
+        <div role="alert" className="fixed top-4 right-4 z-50 animate-slide-up">
             <div className={`${bgColor[type]} text-white px-6 py-3.5 rounded-xl shadow-large flex items-center space-x-3 backdrop-blur-sm`}>
                 <span className="font-medium">{message}</span>
                 <button

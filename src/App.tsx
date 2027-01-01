@@ -27,6 +27,7 @@ import { FamilySetupWizard } from './components/FamilySetupWizard'
 import { InviteMembersModal } from './components/InviteMembersModal'
 import './components/dashboard.css'
 import { notificationsAPI, type Notification, tasksAPI, eventsAPI, familyMembersAPI, shoppingItemsAPI, mealsAPI, transactionsAPI, familyRelationshipsAPI, contactsAPI, type Contact, type Event } from './services/api'
+import { wsClient } from './services/websocket'
 import type { CalendarEvent } from './services/googleCalendar'
 import { messagesAPI } from './services/messagesAPI'
 import { googleCalendarService } from './services/googleCalendar'
@@ -174,6 +175,69 @@ const loadSettings = (): AppSettings => {
   }
 }
 
+// Transform backend data to match frontend types
+const toTask = (t: unknown): Task => {
+  const task = t as { id: string; title: string; assigned_to: string; due_date: string; priority: Task['priority']; completed: boolean }
+  return {
+    id: task.id,
+    title: task.title,
+    assignedTo: task.assigned_to,
+    dueDate: task.due_date,
+    priority: task.priority,
+    completed: task.completed
+  }
+}
+
+const toShoppingItem = (item: unknown): ShoppingItem => {
+  const shopping = item as { id: string; name: string; quantity: string; category: ShoppingItem['category']; notes?: string; purchased: boolean; added_by: string }
+  return {
+    id: shopping.id,
+    name: shopping.name,
+    quantity: shopping.quantity,
+    category: shopping.category,
+    notes: shopping.notes,
+    purchased: shopping.purchased,
+    addedBy: shopping.added_by
+  }
+}
+
+const toMeal = (meal: unknown): Meal => {
+  const m = meal as { id: string; name: string; meal_type: Meal['mealType']; date: string; notes?: string; prep_time?: string; is_favorite?: boolean; created_by: string }
+  return {
+    id: m.id,
+    name: m.name,
+    mealType: m.meal_type,
+    date: m.date,
+    notes: m.notes,
+    prepTime: m.prep_time,
+    isFavorite: m.is_favorite,
+    createdBy: m.created_by
+  }
+}
+
+const toMessage = (msg: unknown, familyMembers: { id: string; name: string }[]): Message => {
+  const m = msg as { id: string; sender_id: string; recipient_id: string; content: string; read: boolean; read_at?: string; attachment_url?: string; attachment_type?: string; attachment_name?: string; edited?: boolean; edited_at?: string; created_at: string }
+  // Find sender and recipient names from family members
+  const sender = familyMembers.find(fm => fm.id === m.sender_id)
+  const recipient = familyMembers.find(fm => fm.id === m.recipient_id)
+  return {
+    id: m.id,
+    senderId: m.sender_id,
+    senderName: sender?.name || 'Unknown',
+    recipientId: m.recipient_id,
+    recipientName: recipient?.name || 'Unknown',
+    content: m.content,
+    timestamp: m.created_at,
+    read: m.read,
+    readAt: m.read_at,
+    attachmentUrl: m.attachment_url,
+    attachmentType: m.attachment_type,
+    attachmentName: m.attachment_name,
+    edited: m.edited,
+    editedAt: m.edited_at
+  }
+}
+
 function App() {
   const { user, isAuthenticated, isLoading } = useAuth()
   const { families, activeFamily, isLoading: familyLoading } = useFamily()
@@ -185,7 +249,7 @@ function App() {
   const [showFamilySetup, setShowFamilySetup] = useState(false)
 
   // Money tab state
-  const [moneyTab, setMoneyTab] = useState<'overview' | 'transactions' | 'budgets' | 'charts'>('overview')
+  const [moneyTab, setMoneyTab] = useState<'transactions' | 'budgets' | 'charts'>('transactions')
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null)
 
   // Meals tab state
@@ -327,46 +391,14 @@ function App() {
         if (cancelled) return
 
         // Transform backend data to match frontend types
-        setTasks(tasksData.map((t: unknown) => {
-          const task = t as { id: string; title: string; assigned_to: string; due_date: string; priority: Task['priority']; completed: boolean }
-          return {
-            id: task.id,
-            title: task.title,
-            assignedTo: task.assigned_to,
-            dueDate: task.due_date,
-            priority: task.priority,
-            completed: task.completed
-          }
-        }))
+        setTasks(tasksData.map(toTask))
 
         setEvents(eventsData)
         setFamilyMembers(familyMembersData)
 
-        setShoppingItems(shoppingData.map((item: unknown) => {
-          const shopping = item as { id: string; name: string; quantity: string; category: ShoppingItem['category']; notes?: string; purchased: boolean; added_by: string }
-          return {
-            id: shopping.id,
-            name: shopping.name,
-            quantity: shopping.quantity,
-            category: shopping.category,
-            notes: shopping.notes,
-            purchased: shopping.purchased,
-            addedBy: shopping.added_by
-          }
-        }))
+        setShoppingItems(shoppingData.map(toShoppingItem))
 
-        setMeals(mealsData.map((meal: unknown) => {
-          const m = meal as { id: string; name: string; meal_type: Meal['mealType']; date: string; notes?: string; prep_time?: string; created_by: string }
-          return {
-            id: m.id,
-            name: m.name,
-            mealType: m.meal_type,
-            date: m.date,
-            notes: m.notes,
-            prepTime: m.prep_time,
-            createdBy: m.created_by
-          }
-        }))
+        setMeals(mealsData.map(toMeal))
 
         setTransactions(transactionsData.map((transaction: unknown) => {
           const t = transaction as { id: string; type: Transaction['type']; category: string; amount: number; description?: string; date: string; payment_method?: string; added_by: string }
@@ -386,28 +418,7 @@ function App() {
         setContacts(contactsData)
 
         // Transform messages data
-        setMessages(messagesData.map((msg: unknown) => {
-          const m = msg as { id: string; sender_id: string; recipient_id: string; content: string; read: boolean; read_at?: string; attachment_url?: string; attachment_type?: string; attachment_name?: string; edited?: boolean; edited_at?: string; created_at: string }
-          // Find sender and recipient names from family members
-          const sender = familyMembersData.find((fm: { id: string }) => fm.id === m.sender_id)
-          const recipient = familyMembersData.find((fm: { id: string }) => fm.id === m.recipient_id)
-          return {
-            id: m.id,
-            senderId: m.sender_id,
-            senderName: sender?.name || 'Unknown',
-            recipientId: m.recipient_id,
-            recipientName: recipient?.name || 'Unknown',
-            content: m.content,
-            timestamp: m.created_at,
-            read: m.read,
-            readAt: m.read_at,
-            attachmentUrl: m.attachment_url,
-            attachmentType: m.attachment_type,
-            attachmentName: m.attachment_name,
-            edited: m.edited,
-            editedAt: m.edited_at
-          }
-        }))
+        setMessages(messagesData.map(msg => toMessage(msg, familyMembersData)))
       } catch (err) {
         console.error('Error loading data:', err)
       } finally {
@@ -418,6 +429,58 @@ function App() {
     loadData()
     return () => { cancelled = true }
   }, [activeFamilyId])
+
+  // Reload what another device or family member changes
+  const userId = user?.id
+  useEffect(() => {
+    if (!userId || !activeFamilyId) return
+    let cancelled = false
+    const timers: Record<string, number> = {}
+
+    const loaders: Record<string, () => Promise<() => void>> = {
+      task_update: async () => { const data = await tasksAPI.getAll(); return () => setTasks(data.map(toTask)) },
+      event_update: async () => { const data = await eventsAPI.getAll(); return () => setEvents(data) },
+      shopping_update: async () => { const data = await shoppingItemsAPI.getAll(); return () => setShoppingItems(data.map(toShoppingItem)) },
+      meal_update: async () => { const data = await mealsAPI.getAll(); return () => setMeals(data.map(toMeal)) },
+      message_update: async () => {
+        const [data, members] = await Promise.all([messagesAPI.getAll(), familyMembersAPI.getAll()])
+        return () => setMessages(data.map(msg => toMessage(msg, members)))
+      }
+    }
+
+    // Changes often come in bursts, so wait for a short pause and reload once
+    const reload = (type: string) => {
+      clearTimeout(timers[type])
+      timers[type] = window.setTimeout(async () => {
+        try {
+          const apply = await loaders[type]()
+          if (!cancelled) apply()
+        } catch (error) {
+          console.error('Error reloading after an update:', error)
+        }
+      }, 300)
+    }
+
+    const unsubscribe = Object.keys(loaders).map(type =>
+      wsClient.subscribe(type, payload => {
+        if ((payload as { family_id?: string }).family_id === activeFamilyId) reload(type)
+      })
+    )
+    // Changes made while the connection was down were not announced to this page
+    let connectedBefore = false
+    unsubscribe.push(wsClient.subscribe('connected', () => {
+      if (connectedBefore) Object.keys(loaders).forEach(reload)
+      connectedBefore = true
+    }))
+    wsClient.connect()
+
+    return () => {
+      cancelled = true
+      Object.values(timers).forEach(clearTimeout)
+      unsubscribe.forEach(stop => stop())
+      wsClient.disconnect()
+    }
+  }, [userId, activeFamilyId])
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     setToast({ message, type })
@@ -2133,6 +2196,18 @@ function App() {
 
             {moneyTab === 'budgets' && (
               <div>
+                <div className="flex justify-end mb-4">
+                  <button
+                    onClick={() => {
+                      setEditingBudget(null)
+                      setShowBudgetModal(true)
+                    }}
+                    className="flex items-center space-x-2 px-4 py-2 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-100 transition-all font-medium btn-press"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Budget</span>
+                  </button>
+                </div>
                 {budgetsWithSpending.length === 0 ? (
                   <div className="text-center py-12">
                     <Target className="w-16 h-16 text-gray-300 mx-auto mb-4" />
@@ -2320,6 +2395,9 @@ function App() {
                   <div className="flex items-center space-x-3">
                     <button
                       onClick={() => handleToggleTask(task.id)}
+                      role="checkbox"
+                      aria-checked={task.completed}
+                      aria-label={task.title}
                       className={`w-5 h-5 rounded-lg border-2 flex items-center justify-center transition-all ${task.completed ? 'bg-green-500 border-green-500' : 'border-gray-300 hover:border-green-400'}`}
                     >
                       {task.completed && <CheckSquare className="w-4 h-4 text-white" />}
@@ -2419,6 +2497,9 @@ function App() {
                   <div className="flex items-center space-x-4">
                     <button
                       onClick={() => handleToggleTask(task.id)}
+                      role="checkbox"
+                      aria-checked={task.completed}
+                      aria-label={task.title}
                       className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${task.completed ? 'bg-green-500 border-green-500' : 'border-gray-300 hover:border-green-400'}`}
                     >
                       {task.completed && <CheckSquare className="w-5 h-5 text-white" />}
@@ -2603,6 +2684,9 @@ function App() {
                           <div className="flex items-start space-x-3 flex-1">
                             <button
                               onClick={() => handleToggleShoppingItem(item.id)}
+                              role="checkbox"
+                              aria-checked={item.purchased}
+                              aria-label={item.name}
                               className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all flex-shrink-0 ${item.purchased
                                 ? 'bg-purple-500 border-purple-500'
                                 : 'border-gray-300 hover:border-purple-400'
@@ -2793,6 +2877,8 @@ function App() {
                     </button>
                     <button
                       onClick={() => handleToggleFavorite(contact.id)}
+                      aria-label="Favorite contact"
+                      aria-pressed={contact.is_favorite}
                       className="px-3 py-1.5 bg-white text-yellow-600 rounded-lg hover:bg-gray-100 transition-all"
                     >
                       ⭐
@@ -2834,6 +2920,8 @@ function App() {
                     </div>
                     <button
                       onClick={() => handleToggleFavorite(contact.id)}
+                      aria-label="Favorite contact"
+                      aria-pressed={contact.is_favorite}
                       className={`text-lg ${contact.is_favorite ? 'text-yellow-500' : 'text-gray-300 hover:text-yellow-500'}`}
                     >
                       ⭐
@@ -3448,6 +3536,7 @@ function App() {
                           setActiveTab(item.id)
                           setSidebarOpen(false)
                         }}
+                        aria-current={isActive ? 'page' : undefined}
                         className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all btn-press ${getColorClasses(section.color, isActive)}`}
                       >
                         <Icon className="w-5 h-5" />

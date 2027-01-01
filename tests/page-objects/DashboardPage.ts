@@ -1,11 +1,11 @@
 import { Page, expect } from '@playwright/test';
-import { logout, navigateTo } from '../utils/auth-helpers';
+import { expectOnPage, logout, navigateTo } from '../utils/auth-helpers';
 
 export class DashboardPage {
     constructor(private page: Page) { }
 
     get notificationsButton() {
-        return this.page.getByRole('button', { name: 'Open notifications' });
+        return this.page.getByRole('button', { name: 'View notifications' });
     }
 
     // Actions
@@ -65,15 +65,14 @@ export class DashboardPage {
     }
 
     async expectOnTasksView() {
-        await expect(this.page.getByText(/tasks/i).first()).toBeVisible();
+        await expectOnPage(this.page, 'Tasks');
     }
 
     async expectOnCalendarView() {
-        await expect(this.page.getByText(/calendar|events/i).first()).toBeVisible();
+        await expectOnPage(this.page, 'Calendar');
     }
 
     async expectOnFamilyTreeView() {
-        await expect(this.page.getByText(/family/i).first()).toBeVisible();
+        await expectOnPage(this.page, 'Family');
     }
 }
-

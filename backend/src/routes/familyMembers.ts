@@ -138,7 +138,7 @@ router.put(
             }
             if (birth_date !== undefined) {
                 updates.push(`birth_date = $${paramCount++}`);
-                values.push(birth_date);
+                values.push(birth_date || null);
             }
             if (phone !== undefined) {
                 updates.push(`phone = $${paramCount++}`);

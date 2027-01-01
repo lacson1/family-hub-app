@@ -9,6 +9,9 @@ const __dirname = path.dirname(__filename);
 // Load test environment variables
 dotenv.config({ path: path.resolve(__dirname, '.env.test') });
 
+// Their screenshots come from one browser, so the others don't run them
+const VISUAL_TESTS = /.*\.visual\.spec\.ts/;
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -53,6 +56,7 @@ export default defineConfig({
             maxDiffPixels: 100,
             threshold: 0.2,
             animations: 'disabled',
+            stylePath: path.resolve(__dirname, './tests/visual/screenshot.css'),
         },
     },
 
@@ -63,36 +67,42 @@ export default defineConfig({
     projects: [
         {
             name: 'chromium',
+            testIgnore: VISUAL_TESTS,
             use: { ...devices['Desktop Chrome'] },
         },
 
         {
             name: 'firefox',
+            testIgnore: VISUAL_TESTS,
             use: { ...devices['Desktop Firefox'] },
         },
 
         {
             name: 'webkit',
+            testIgnore: VISUAL_TESTS,
             use: { ...devices['Desktop Safari'] },
         },
 
         /* Test against mobile viewports. */
         {
             name: 'Mobile Chrome',
+            testIgnore: VISUAL_TESTS,
             use: { ...devices['Pixel 5'] },
         },
         {
             name: 'Mobile Safari',
+            testIgnore: VISUAL_TESTS,
             use: { ...devices['iPhone 12'] },
         },
 
         /* Visual Regression Testing - Chromium only for CI efficiency */
         {
             name: 'vrt-chromium',
-            testMatch: /.*\.visual\.spec\.ts/,
+            testMatch: VISUAL_TESTS,
             use: {
                 ...devices['Desktop Chrome'],
                 viewport: { width: 1920, height: 1080 },
+                timezoneId: 'UTC',
                 // Ensure consistent rendering for visual tests
                 deviceScaleFactor: 1,
                 hasTouch: false,

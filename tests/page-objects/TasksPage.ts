@@ -1,126 +1,78 @@
 import { Page, expect } from '@playwright/test';
+import { DEFAULT_TEST_USER, navigateTo } from '../utils/auth-helpers';
+import { confirmDelete, daysFromNow, getDialog, getItemButton, submitDialog } from '../utils/ui-helpers';
 
 export class TasksPage {
     constructor(private page: Page) { }
 
-    // Locators
     get addTaskButton() {
-        return this.page.getByRole('button', { name: /add task|new task|\+/i });
+        return this.page.locator('main').getByRole('button', { name: 'Add Task', exact: true });
     }
 
     get taskTitleInput() {
-        return this.page.getByPlaceholder(/title/i);
+        return getDialog(this.page).getByLabel('Task title');
     }
 
     get taskAssigneeSelect() {
-        return this.page.locator('select[name*="assign" i], select[name*="member" i]').first();
+        return getDialog(this.page).getByLabel('Select family member to assign task to');
     }
 
     get taskDueDateInput() {
-        return this.page.locator('input[type="date"]').first();
+        return getDialog(this.page).getByLabel('Task due date');
     }
 
     get taskPrioritySelect() {
-        return this.page.locator('select[name*="priority" i]').first();
-    }
-
-    get saveTaskButton() {
-        return this.page.getByRole('button', { name: /save|create|add/i });
-    }
-
-    get cancelButton() {
-        return this.page.getByRole('button', { name: /cancel/i });
+        return getDialog(this.page).getByLabel('Select task priority level');
     }
 
     getTask(title: string) {
-        return this.page.getByText(title);
+        return this.page.locator('main').getByText(title, { exact: true });
     }
 
     getTaskCheckbox(title: string) {
-        return this.page.locator(`[aria-label*="${title}" i] input[type="checkbox"]`);
+        return this.page.locator('main').getByRole('checkbox', { name: title, exact: true });
     }
 
-    getEditButton(title: string) {
-        return this.page.locator(`button[aria-label*="edit" i]:near(:text("${title}"))`).first();
-    }
-
-    getDeleteButton(title: string) {
-        return this.page.locator(`button[aria-label*="delete" i]:near(:text("${title}"))`).first();
-    }
-
-    // Actions
     async goto() {
-        await this.page.goto('/');
-        await this.page.waitForLoadState('networkidle');
-        // Navigate to tasks from dashboard
-        await this.page.getByRole('button', { name: /tasks/i }).first().click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Tasks');
     }
 
+    // The form requires an assignee and a due date
     async addTask(task: { title: string; assignee?: string; dueDate?: string; priority?: string }) {
         await this.addTaskButton.click();
         await this.taskTitleInput.fill(task.title);
-
-        if (task.assignee) {
-            await this.taskAssigneeSelect.selectOption({ label: task.assignee });
-        }
-
-        if (task.dueDate) {
-            await this.taskDueDateInput.fill(task.dueDate);
-        }
-
-        if (task.priority) {
-            await this.taskPrioritySelect.selectOption({ label: task.priority });
-        }
-
-        await this.saveTaskButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await this.taskAssigneeSelect.selectOption(task.assignee || DEFAULT_TEST_USER.name);
+        await this.taskDueDateInput.fill(task.dueDate || daysFromNow(1));
+        if (task.priority) await this.taskPrioritySelect.selectOption(task.priority);
+        await submitDialog(this.page);
     }
 
     async editTask(oldTitle: string, newData: { title?: string; priority?: string }) {
-        await this.getEditButton(oldTitle).click();
-
-        if (newData.title) {
-            await this.taskTitleInput.clear();
-            await this.taskTitleInput.fill(newData.title);
-        }
-
-        if (newData.priority) {
-            await this.taskPrioritySelect.selectOption({ label: newData.priority });
-        }
-
-        await this.saveTaskButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await getItemButton(this.page, oldTitle, 'Edit task').click();
+        if (newData.title) await this.taskTitleInput.fill(newData.title);
+        if (newData.priority) await this.taskPrioritySelect.selectOption(newData.priority);
+        await submitDialog(this.page);
     }
 
     async completeTask(title: string) {
-        const checkbox = this.getTaskCheckbox(title);
-        await checkbox.check();
-        await this.page.waitForLoadState('networkidle');
+        await this.getTaskCheckbox(title).click();
+        await this.expectTaskCompleted(title);
     }
 
     async deleteTask(title: string) {
-        await this.getDeleteButton(title).click();
-        // Confirm deletion if modal appears
-        const confirmButton = this.page.getByRole('button', { name: /confirm|yes|delete/i });
-        if (await confirmButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-            await confirmButton.click();
-        }
-        await this.page.waitForLoadState('networkidle');
+        await getItemButton(this.page, title, 'Delete task').click();
+        await confirmDelete(this.page);
     }
 
-    // Assertions
     async expectTaskVisible(title: string) {
         await expect(this.getTask(title)).toBeVisible();
     }
 
     async expectTaskNotVisible(title: string) {
-        await expect(this.getTask(title)).not.toBeVisible();
+        await expect(this.getTask(title)).toBeHidden();
     }
 
     async expectTaskCompleted(title: string) {
-        const checkbox = this.getTaskCheckbox(title);
-        await expect(checkbox).toBeChecked();
+        await expect(this.getTaskCheckbox(title)).toBeChecked();
     }
 }
-

@@ -1,3 +1,4 @@
+import { useDialog } from '../hooks/useDialog'
 import { useState, useRef } from 'react'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
@@ -44,6 +45,11 @@ export function PremiumCalendar({
     const [selectedEvent, setSelectedEvent] = useState<Partial<Event> | null>(null)
     const [showEventDetails, setShowEventDetails] = useState(false)
     const [attachmentError, setAttachmentError] = useState('')
+    const detailsRef = useDialog(showEventDetails, () => setShowEventDetails(false))
+    const formRef = useDialog(showEventModal, () => {
+        setShowEventModal(false)
+        setSelectedEvent(null)
+    })
     const [isAttaching, setIsAttaching] = useState(false)
     const calendarRef = useRef<FullCalendar>(null)
 
@@ -375,7 +381,7 @@ export function PremiumCalendar({
             {/* Event Details Modal */}
             {showEventDetails && selectedEvent && selectedEvent.id && (
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-fade-in">
-                    <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 animate-scale-in">
+                    <div ref={detailsRef} role="dialog" aria-modal="true" aria-label={selectedEvent.title} tabIndex={-1} className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 animate-scale-in outline-none">
                         <div className="flex items-start justify-between mb-4">
                             <div className="flex-1">
                                 <h3 className="text-xl font-bold text-gray-900 mb-2">{selectedEvent.title}</h3>
@@ -396,7 +402,7 @@ export function PremiumCalendar({
                             <button
                                 onClick={() => setShowEventDetails(false)}
                                 className="p-2 hover:bg-gray-100 rounded-xl transition-all"
-                                aria-label="Close"
+                                aria-label="Close modal"
                             >
                                 <X className="w-5 h-5 text-gray-500" />
                             </button>
@@ -546,7 +552,7 @@ export function PremiumCalendar({
             {/* Add/Edit Event Modal */}
             {showEventModal && selectedEvent && (
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-fade-in">
-                    <div className="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 animate-scale-in">
+                    <div ref={formRef} role="dialog" aria-modal="true" aria-label={selectedEvent.id ? 'Edit Event' : 'Add Event'} tabIndex={-1} className="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 animate-scale-in outline-none">
                         <div className="flex items-center justify-between mb-6">
                             <h3 className="text-xl font-bold text-gray-900">
                                 {selectedEvent.id ? 'Edit Event' : 'Add Event'}
@@ -557,7 +563,7 @@ export function PremiumCalendar({
                                     setSelectedEvent(null)
                                 }}
                                 className="p-2 hover:bg-gray-100 rounded-xl transition-all"
-                                aria-label="Close"
+                                aria-label="Close modal"
                             >
                                 <X className="w-5 h-5 text-gray-500" />
                             </button>

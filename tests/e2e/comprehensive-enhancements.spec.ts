@@ -194,6 +194,9 @@ test.describe('API Endpoints', () => {
 });
 
 test.describe('Error Handling', () => {
+    // In WebKit, requests that pass through a service worker can't be mocked
+    test.use({ serviceWorkers: 'block' });
+
     test('should show an error and keep the form when saving fails', async ({ page }) => {
         const tasks = new TasksPage(page);
         await tasks.goto();

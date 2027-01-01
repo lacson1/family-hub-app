@@ -227,7 +227,7 @@ export const eventsAPI = {
             body: JSON.stringify(datetime),
         }),
     delete: (id: string) => fetchAPI(`/events/${id}`, { method: 'DELETE' }),
-    uploadAttachment: async (eventId: string, file: File, uploadedBy: string) => {
+    uploadAttachment: async (eventId: string, file: File, uploadedBy: string): Promise<EventAttachment> => {
         const formData = new FormData();
         formData.append('file', file);
         formData.append('uploaded_by', uploadedBy);

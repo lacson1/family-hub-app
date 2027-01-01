@@ -893,12 +893,13 @@ function App() {
   }
 
   // Event functions
-  const handleAddEvent = async (eventData: Omit<Event, 'id' | 'attendees' | 'attachments' | 'created_at' | 'updated_at'>) => {
+  const handleAddEvent = async (eventData: Omit<Event, 'id' | 'attendees' | 'attachments' | 'created_at' | 'updated_at'>, files: File[] = []) => {
     try {
       const newEvent = await eventsAPI.create(eventData)
-      setEvents([...events, newEvent])
+      setEvents(current => [...current, newEvent])
       setShowEventModal(false)
       showToast('Event added successfully!', 'success')
+      if (files.length > 0) handleAttachToEvent(newEvent.id, files)
 
       const timeText = eventData.all_day
         ? 'all day'
@@ -916,6 +917,43 @@ function App() {
     } catch (error) {
       console.error('Error adding event:', error)
       showToast('Failed to add event', 'error')
+    }
+  }
+
+  const handleAttachToEvent = async (eventId: string, files: File[]) => {
+    const failed: string[] = []
+    for (const file of files) {
+      try {
+        const attachment = await eventsAPI.uploadAttachment(eventId, file, user?.name || 'Demo User')
+        setEvents(current => current.map(event =>
+          event.id === eventId
+            ? { ...event, attachments: [attachment, ...(event.attachments || [])] }
+            : event
+        ))
+      } catch (error) {
+        console.error('Error attaching file:', error)
+        failed.push(file.name)
+      }
+    }
+    if (failed.length > 0) {
+      showToast(`Could not attach ${failed.join(', ')}`, 'error')
+    } else {
+      showToast(files.length > 1 ? 'Files attached!' : 'File attached!', 'success')
+    }
+  }
+
+  const handleDeleteEventAttachment = async (eventId: string, attachmentId: string) => {
+    try {
+      await eventsAPI.deleteAttachment(eventId, attachmentId)
+      setEvents(current => current.map(event =>
+        event.id === eventId
+          ? { ...event, attachments: event.attachments?.filter(a => a.id !== attachmentId) }
+          : event
+      ))
+      showToast('Attachment removed!', 'success')
+    } catch (error) {
+      console.error('Error removing attachment:', error)
+      showToast('Failed to remove attachment', 'error')
     }
   }
 
@@ -941,9 +979,10 @@ function App() {
   const handleUpdateEventDateTime = async (id: string, datetime: { date?: string; time?: string; end_time?: string }) => {
     try {
       const updated = await eventsAPI.updateDateTime(id, datetime)
+      // The response leaves out attendees and attachments
       setEvents(events.map(event =>
         event.id === id
-          ? updated
+          ? { ...event, ...updated }
           : event
       ))
       showToast('Event time updated!', 'success')
@@ -2323,6 +2362,8 @@ function App() {
         onAddEvent={handleAddEvent}
         onEditEvent={handleEditEvent}
         onDeleteEvent={handleDeleteEvent}
+        onAttachFiles={handleAttachToEvent}
+        onDeleteAttachment={handleDeleteEventAttachment}
         onUpdateDateTime={handleUpdateEventDateTime}
         onSyncWithGoogle={handleSyncWithGoogle}
         onImportFromGoogle={handleImportFromGoogle}

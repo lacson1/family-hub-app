@@ -30,6 +30,15 @@ const upload = multer({
   fileFilter: attachmentFilter
 });
 
+const deleteAttachmentFile = async (fileUrl: string) => {
+  try {
+    await pool.query('DELETE FROM uploads WHERE url = $1', [fileUrl]);
+    await fs.unlink(path.join(__dirname, '../..', fileUrl));
+  } catch (err) {
+    console.error('Error deleting file:', err);
+  }
+};
+
 // Get all events with attendees and attachments
 router.get('/', requireAuth, requireFamily, async (req: FamilyRequest, res: Response) => {
   try {
@@ -418,11 +427,17 @@ router.put(
 router.delete('/:id', requireAuth, requireFamily, async (req: FamilyRequest, res: Response) => {
   try {
     const { id } = req.params;
+    const attachments = await pool.query(
+      'SELECT file_url FROM event_attachments WHERE event_id = $1 AND family_id = $2',
+      [id, req.familyId]
+    );
     const result = await pool.query('DELETE FROM events WHERE id = $1 AND family_id = $2 RETURNING *', [id, req.familyId]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Event not found' });
     }
+
+    await Promise.all(attachments.rows.map(row => deleteAttachmentFile(row.file_url)));
 
     res.json({ message: 'Event deleted successfully' });
   } catch (error) {
@@ -477,13 +492,7 @@ router.delete('/:eventId/attachments/:attachmentId', requireAuth, requireFamily,
       return res.status(404).json({ error: 'Attachment not found' });
     }
 
-    // Optionally delete the physical file
-    const filePath = path.join(__dirname, '../..', result.rows[0].file_url);
-    try {
-      await fs.unlink(filePath);
-    } catch (err) {
-      console.error('Error deleting file:', err);
-    }
+    await deleteAttachmentFile(result.rows[0].file_url);
 
     res.json({ message: 'Attachment deleted successfully' });
   } catch (error) {

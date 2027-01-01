@@ -16,6 +16,8 @@ const ALLOWED_TYPES: Record<string, string[]> = {
 
 // Accept the images and documents that can be attached to messages and events
 export const attachmentFilter = (req: Request, file: Express.Multer.File, cb: FileFilterCallback) => {
+    // Multer reads names as latin1, which garbles accented letters
+    file.originalname = Buffer.from(file.originalname, 'latin1').toString('utf8');
     if (ALLOWED_TYPES[path.extname(file.originalname).toLowerCase()]?.includes(file.mimetype)) {
         cb(null, true);
     } else {

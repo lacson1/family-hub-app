@@ -1,8 +1,12 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { query, validationResult } from 'express-validator';
 import pool from '../database/db';
+import { requireFamily, type FamilyRequest } from '../middleware/family';
 
 const router = Router();
+
+// Every route here is scoped to the caller's active family
+router.use(requireFamily);
 
 // Get spending trends
 router.get(
@@ -11,7 +15,7 @@ router.get(
         query('months').optional().isInt({ min: 1, max: 24 }).toInt(),
         query('user_id').optional().trim(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -26,13 +30,13 @@ router.get(
                     SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) as expenses,
                     SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) as income
                 FROM transactions
-                WHERE date >= NOW() - INTERVAL '${months} months'
+                WHERE family_id = $1 AND date >= NOW() - INTERVAL '${months} months'
             `;
 
-            const params = [];
+            const params: unknown[] = [req.familyId];
             if (user_id) {
                 params.push(user_id);
-                queryStr += ` AND added_by = $1`;
+                queryStr += ` AND added_by = $2`;
             }
 
             queryStr += ` GROUP BY DATE_TRUNC('month', date) ORDER BY month ASC`;
@@ -62,7 +66,7 @@ router.get(
         query('type').optional().isIn(['income', 'expense']),
         query('user_id').optional().trim(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -81,13 +85,13 @@ router.get(
                     COUNT(*) as transaction_count,
                     SUM(amount) as total_amount
                 FROM transactions
-                WHERE date >= $1 AND date <= $2 AND type = $3
+                WHERE date >= $1 AND date <= $2 AND type = $3 AND family_id = $4
             `;
 
-            const params: any[] = [monthStart, monthEnd, type];
+            const params: any[] = [monthStart, monthEnd, type, req.familyId];
             if (user_id) {
                 params.push(user_id);
-                queryStr += ` AND added_by = $4`;
+                queryStr += ` AND added_by = $5`;
             }
 
             queryStr += ` GROUP BY category ORDER BY total_amount DESC`;
@@ -109,7 +113,7 @@ router.get(
 );
 
 // Get budget status
-router.get('/budget-status', async (req: Request, res: Response) => {
+router.get('/budget-status', async (req: FamilyRequest, res: Response) => {
     try {
         const monthStart = new Date();
         monthStart.setDate(1);
@@ -124,11 +128,13 @@ router.get('/budget-status', async (req: Request, res: Response) => {
                 COUNT(t.id) as transaction_count
             FROM budgets b
             LEFT JOIN transactions t ON t.category = b.category 
+                AND t.family_id = b.family_id 
                 AND t.type = 'expense' 
                 AND t.date >= $1
+            WHERE b.family_id = $2
             GROUP BY b.id, b.category, b.amount, b.period
             ORDER BY (COALESCE(SUM(t.amount), 0) / b.amount) DESC`,
-            [monthStartStr]
+            [monthStartStr, req.familyId]
         );
 
         const budgetStatus = result.rows.map(row => ({
@@ -153,7 +159,7 @@ router.get('/budget-status', async (req: Request, res: Response) => {
 });
 
 // Get productivity stats
-router.get('/productivity', async (req: Request, res: Response) => {
+router.get('/productivity', async (req: FamilyRequest, res: Response) => {
     try {
         const today = new Date().toISOString().split('T')[0];
         const weekStart = new Date();
@@ -172,10 +178,10 @@ router.get('/productivity', async (req: Request, res: Response) => {
                 SUM(CASE WHEN completed = true THEN 1 ELSE 0 END) as completed_tasks,
                 SUM(CASE WHEN completed = false AND due_date < $1 THEN 1 ELSE 0 END) as overdue_tasks
             FROM tasks
-            WHERE created_at >= $2
+            WHERE created_at >= $2 AND family_id = $3
             GROUP BY assigned_to
             ORDER BY completed_tasks DESC`,
-            [today, monthStartStr]
+            [today, monthStartStr, req.familyId]
         );
 
         // Priority distribution
@@ -184,7 +190,7 @@ router.get('/productivity', async (req: Request, res: Response) => {
                 priority,
                 COUNT(*) as count
             FROM tasks
-            WHERE created_at >= $1
+            WHERE created_at >= $1 AND family_id = $2
             GROUP BY priority
             ORDER BY 
                 CASE priority 
@@ -192,7 +198,7 @@ router.get('/productivity', async (req: Request, res: Response) => {
                     WHEN 'medium' THEN 2 
                     WHEN 'low' THEN 3 
                 END`,
-            [monthStartStr]
+            [monthStartStr, req.familyId]
         );
 
         // Weekly completion rate
@@ -201,8 +207,8 @@ router.get('/productivity', async (req: Request, res: Response) => {
                 COUNT(*) as total,
                 SUM(CASE WHEN completed = true THEN 1 ELSE 0 END) as completed
             FROM tasks
-            WHERE created_at >= $1`,
-            [weekStartStr]
+            WHERE created_at >= $1 AND family_id = $2`,
+            [weekStartStr, req.familyId]
         );
 
         const stats = {
@@ -236,7 +242,7 @@ router.get('/productivity', async (req: Request, res: Response) => {
 });
 
 // Get meal insights
-router.get('/meal-insights', async (req: Request, res: Response) => {
+router.get('/meal-insights', async (req: FamilyRequest, res: Response) => {
     try {
         const monthStart = new Date();
         monthStart.setDate(1);
@@ -248,10 +254,10 @@ router.get('/meal-insights', async (req: Request, res: Response) => {
                 meal_type,
                 COUNT(*) as count
             FROM meals
-            WHERE date >= $1
+            WHERE date >= $1 AND family_id = $2
             GROUP BY meal_type
             ORDER BY count DESC`,
-            [monthStartStr]
+            [monthStartStr, req.familyId]
         );
 
         // Favorite meals
@@ -261,10 +267,11 @@ router.get('/meal-insights', async (req: Request, res: Response) => {
                 COUNT(*) as times_made,
                 MAX(date) as last_made
             FROM meals
-            WHERE is_favorite = true
+            WHERE is_favorite = true AND family_id = $1
             GROUP BY name
             ORDER BY times_made DESC
-            LIMIT 10`
+            LIMIT 10`,
+            [req.familyId]
         );
 
         // Most common ingredients
@@ -273,11 +280,11 @@ router.get('/meal-insights', async (req: Request, res: Response) => {
                 jsonb_array_elements(ingredients)->>'name' as ingredient,
                 COUNT(*) as usage_count
             FROM meals
-            WHERE date >= $1 AND ingredients IS NOT NULL
+            WHERE date >= $1 AND family_id = $2 AND ingredients IS NOT NULL
             GROUP BY ingredient
             ORDER BY usage_count DESC
             LIMIT 20`,
-            [monthStartStr]
+            [monthStartStr, req.familyId]
         );
 
         const insights = {
@@ -305,7 +312,7 @@ router.get('/meal-insights', async (req: Request, res: Response) => {
 });
 
 // Get family activity stats
-router.get('/family-activity', async (req: Request, res: Response) => {
+router.get('/family-activity', async (req: FamilyRequest, res: Response) => {
     try {
         const weekStart = new Date();
         weekStart.setDate(weekStart.getDate() - weekStart.getDay());
@@ -325,12 +332,12 @@ router.get('/family-activity', async (req: Request, res: Response) => {
                     entity_type,
                     COUNT(*) as type_count
                 FROM activity_log
-                WHERE created_at >= $1
+                WHERE created_at >= $1 AND family_id = $2
                 GROUP BY user_id, user_name, entity_type
             ) sub
             GROUP BY user_id, user_name
             ORDER BY activity_count DESC`,
-            [weekStartStr]
+            [weekStartStr, req.familyId]
         );
 
         // Messages sent
@@ -339,9 +346,9 @@ router.get('/family-activity', async (req: Request, res: Response) => {
                 sender_id,
                 COUNT(*) as messages_sent
             FROM messages
-            WHERE created_at >= $1
+            WHERE created_at >= $1 AND family_id = $2
             GROUP BY sender_id`,
-            [weekStartStr]
+            [weekStartStr, req.familyId]
         );
 
         const stats = {

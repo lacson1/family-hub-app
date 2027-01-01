@@ -1,8 +1,15 @@
 import { Router, Request, Response } from 'express';
-import { body, validationResult } from 'express-validator';
+import { body, matchedData, validationResult } from 'express-validator';
 import pool from '../database/db';
+import type { AuthenticatedRequest } from '../middleware/auth';
 
 const router = Router();
+
+// Preferences belong to an account, so only its owner may read or change them
+router.param('userId', (req: AuthenticatedRequest, res, next, userId) => {
+    if (userId !== req.user?.id) return res.status(403).json({ error: 'Not your notification preferences' });
+    next();
+});
 
 // Get notification preferences for a user
 router.get('/:userId', async (req: Request, res: Response) => {
@@ -68,7 +75,8 @@ router.put('/:userId', [
 
     try {
         const { userId } = req.params;
-        const preferences = req.body;
+        // Only validated fields: their names go into the SQL below
+        const preferences = matchedData(req, { locations: ['body'] });
 
         // Build dynamic UPDATE query
         const fields = Object.keys(preferences);
@@ -88,7 +96,7 @@ router.put('/:userId', [
             RETURNING *
         `;
 
-        const result = await pool.query(query, [userId, ...values, ...values]);
+        const result = await pool.query(query, [userId, ...values]);
 
         res.json(result.rows[0]);
     } catch (error) {
@@ -116,20 +124,19 @@ router.post('/:userId/reset', async (req: Request, res: Response) => {
 
 // Check if notifications should be sent based on preferences
 router.post('/should-notify', [
-    body('user_id').trim().notEmpty(),
     body('category').isIn(['task', 'event', 'message', 'shopping', 'meal', 'family', 'general']),
-], async (req: Request, res: Response) => {
+], async (req: AuthenticatedRequest, res: Response) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
         return res.status(400).json({ errors: errors.array() });
     }
 
     try {
-        const { user_id, category } = req.body;
+        const { category } = req.body;
 
         const result = await pool.query(
             'SELECT * FROM notification_preferences WHERE user_id = $1',
-            [user_id]
+            [req.user?.id]
         );
 
         let shouldNotify = true;

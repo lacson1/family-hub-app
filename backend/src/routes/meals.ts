@@ -1,13 +1,15 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import pool from '../database/db';
-import { requireAuth } from '../middleware/auth';
 import { requireFamily, type FamilyRequest } from '../middleware/family';
 
 const router = Router();
 
+// Every route here is scoped to the caller's active family
+router.use(requireFamily);
+
 // Get all meals
-router.get('/', requireAuth, requireFamily, async (req: FamilyRequest, res: Response) => {
+router.get('/', async (req: FamilyRequest, res: Response) => {
     try {
         const result = await pool.query(
             'SELECT * FROM meals WHERE family_id = $1 ORDER BY date ASC, meal_type ASC, created_at DESC',
@@ -21,7 +23,7 @@ router.get('/', requireAuth, requireFamily, async (req: FamilyRequest, res: Resp
 });
 
 // Get single meal
-router.get('/:id', requireAuth, requireFamily, async (req: FamilyRequest, res: Response) => {
+router.get('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
         const result = await pool.query('SELECT * FROM meals WHERE id = $1 AND family_id = $2', [id, req.familyId]);
@@ -40,8 +42,6 @@ router.get('/:id', requireAuth, requireFamily, async (req: FamilyRequest, res: R
 // Create meal
 router.post(
     '/',
-    requireAuth,
-    requireFamily,
     [
         body('name').trim().notEmpty().withMessage('Name is required'),
         body('meal_type').isIn(['breakfast', 'lunch', 'dinner', 'snack']).withMessage('Invalid meal type'),
@@ -90,7 +90,7 @@ router.put(
         body('meal_type').optional().isIn(['breakfast', 'lunch', 'dinner', 'snack']),
         body('date').optional().isDate(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -161,10 +161,10 @@ router.put(
             }
 
             updates.push(`updated_at = CURRENT_TIMESTAMP`);
-            values.push(id);
+            values.push(id, req.familyId);
 
             const result = await pool.query(
-                `UPDATE meals SET ${updates.join(', ')} WHERE id = $${paramCount} RETURNING *`,
+                `UPDATE meals SET ${updates.join(', ')} WHERE id = $${paramCount} AND family_id = $${paramCount + 1} RETURNING *`,
                 values
             );
 
@@ -181,10 +181,10 @@ router.put(
 );
 
 // Delete meal
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const result = await pool.query('DELETE FROM meals WHERE id = $1 RETURNING *', [id]);
+        const result = await pool.query('DELETE FROM meals WHERE id = $1 AND family_id = $2 RETURNING *', [id, req.familyId]);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Meal not found' });
@@ -198,10 +198,11 @@ router.delete('/:id', async (req: Request, res: Response) => {
 });
 
 // Get favorite meals (templates)
-router.get('/favorites/all', async (req: Request, res: Response) => {
+router.get('/favorites/all', async (req: FamilyRequest, res: Response) => {
     try {
         const result = await pool.query(
-            'SELECT * FROM meals WHERE is_favorite = true OR is_template = true ORDER BY name ASC'
+            'SELECT * FROM meals WHERE family_id = $1 AND (is_favorite = true OR is_template = true) ORDER BY name ASC',
+            [req.familyId]
         );
         res.json(result.rows);
     } catch (error) {
@@ -211,13 +212,13 @@ router.get('/favorites/all', async (req: Request, res: Response) => {
 });
 
 // Add meal ingredients to shopping list
-router.post('/:id/add-to-shopping', async (req: Request, res: Response) => {
+router.post('/:id/add-to-shopping', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
         const { added_by } = req.body;
 
         // Get the meal
-        const mealResult = await pool.query('SELECT * FROM meals WHERE id = $1', [id]);
+        const mealResult = await pool.query('SELECT * FROM meals WHERE id = $1 AND family_id = $2', [id, req.familyId]);
         if (mealResult.rows.length === 0) {
             return res.status(404).json({ error: 'Meal not found' });
         }
@@ -233,13 +234,14 @@ router.post('/:id/add-to-shopping', async (req: Request, res: Response) => {
         const addedItems = [];
         for (const ingredient of ingredients) {
             const result = await pool.query(
-                'INSERT INTO shopping_items (name, quantity, category, notes, added_by) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+                'INSERT INTO shopping_items (name, quantity, category, notes, added_by, family_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
                 [
                     ingredient.name,
                     `${ingredient.amount}${ingredient.unit ? ' ' + ingredient.unit : ''}`,
                     'Groceries',
                     `For: ${meal.name}`,
-                    added_by || 'System'
+                    added_by || 'System',
+                    req.familyId
                 ]
             );
             addedItems.push(result.rows[0]);

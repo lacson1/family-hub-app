@@ -35,11 +35,12 @@ dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3001;
+const allowedOrigins = process.env.CORS_ORIGIN?.split(',').map(o => o.trim()) || ['http://localhost:5173', 'https://family-hub-app-t7ea-8l1ssm5sk-lacs-projects-650efe27.vercel.app'];
 
 // Middleware
 app.use(cookieParser());
 app.use(cors({
-    origin: process.env.CORS_ORIGIN?.split(',').map(o => o.trim()) || ['http://localhost:5173', 'https://family-hub-app-t7ea-8l1ssm5sk-lacs-projects-650efe27.vercel.app'],
+    origin: allowedOrigins,
     credentials: true,
 }));
 app.use(express.json());
@@ -59,8 +60,8 @@ app.use('/api/family-relationships', requireAuth, requireCsrf, familyRelationshi
 app.use('/api/transactions', requireAuth, requireCsrf, transactionsRouter);
 app.use('/api/budgets', requireAuth, requireCsrf, budgetsRouter);
 app.use('/api/notifications', requireAuth, requireCsrf, notificationsRouter);
-app.use('/api/notifications-test', notificationsTestRouter);
-app.use('/api/notification-preferences', requireAuth, notificationPreferencesRouter);
+app.use('/api/notifications-test', requireAuth, requireCsrf, notificationsTestRouter);
+app.use('/api/notification-preferences', requireAuth, requireCsrf, notificationPreferencesRouter);
 app.use('/api/contacts', requireAuth, requireCsrf, contactsRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/families', familiesRouter);
@@ -91,7 +92,7 @@ const startServer = async () => {
         const server = http.createServer(app);
 
         // Initialize WebSocket server
-        wsManager.initialize(server);
+        wsManager.initialize(server, allowedOrigins);
         console.log('WebSocket server initialized');
 
         // Start cron jobs

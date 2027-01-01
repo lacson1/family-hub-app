@@ -434,13 +434,16 @@ function App() {
 
   // Fetch notifications on mount and periodically
   useEffect(() => {
-    if (!user) return
+    if (!user || !activeFamilyId) return
+    let cancelled = false
 
     const currentUserName = user.name || 'User'
 
     const fetchNotifications = async () => {
       try {
         const data = await notificationsAPI.getAll({ user_id: currentUserName })
+        // Ignore results for a family that is no longer active
+        if (cancelled) return
         setNotifications(data)
         const unread = data.filter((n: Notification) => !n.read)
         setUnreadCount(unread.length)
@@ -449,13 +452,18 @@ function App() {
       }
     }
 
+    setNotifications([])
+    setUnreadCount(0)
     fetchNotifications()
 
     // Poll for new notifications every 30 seconds
     const interval = setInterval(fetchNotifications, 30000)
 
-    return () => clearInterval(interval)
-  }, [user])
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
+  }, [user, activeFamilyId])
 
   // Show loading or auth screens after all hooks
   if (isLoading || familyLoading) {

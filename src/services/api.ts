@@ -113,7 +113,7 @@ interface Meal {
 }
 
 // Generic fetch wrapper
-const fetchAPI = async (endpoint: string, options: RequestInit = {}) => {
+const request = async (endpoint: string, options: RequestInit = {}) => {
     const isUnsafe = ['POST', 'PUT', 'PATCH', 'DELETE'].includes((options.method || 'GET').toUpperCase());
     // Cookies are read on each attempt because refreshing the session rotates the CSRF token
     const send = () => {
@@ -145,8 +145,10 @@ const fetchAPI = async (endpoint: string, options: RequestInit = {}) => {
         throw new Error(error.error || error.message || 'Request failed');
     }
 
-    return response.json();
+    return response;
 };
+
+const fetchAPI = async (endpoint: string, options: RequestInit = {}) => (await request(endpoint, options)).json();
 
 // Export for use in other services like dashboard and analytics
 export const apiClient = fetchAPI;
@@ -357,11 +359,18 @@ export const transactionsAPI = {
         return fetchAPI(`/transactions${params.toString() ? '?' + params.toString() : ''}`);
     },
     getOne: (id: string) => fetchAPI(`/transactions/${id}`),
-    exportCSV: (startDate?: string, endDate?: string) => {
+    exportCSV: async (startDate?: string, endDate?: string) => {
         const params = new URLSearchParams();
         if (startDate) params.append('start_date', startDate);
         if (endDate) params.append('end_date', endDate);
-        window.location.href = `${import.meta.env.VITE_API_URL || 'http://localhost:3001/api'}/transactions/export/csv${params.toString() ? '?' + params.toString() : ''}`;
+        // Fetched rather than navigated to, so the active family is sent along
+        const response = await request(`/transactions/export/csv${params.toString() ? '?' + params.toString() : ''}`);
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'transactions.csv';
+        link.click();
+        URL.revokeObjectURL(url);
     },
     getSummary: (startDate?: string, endDate?: string) => {
         const params = new URLSearchParams();

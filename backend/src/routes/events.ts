@@ -77,7 +77,7 @@ router.get('/', requireAuth, requireFamily, async (req: FamilyRequest, res: Resp
         const attendeesResult = await pool.query(
           `SELECT ea.*, fm.name as family_member_name, fm.color as family_member_color 
            FROM event_attendees ea 
-           LEFT JOIN family_members fm ON ea.family_member_id = fm.id 
+           LEFT JOIN family_members fm ON ea.family_member_id = fm.id AND fm.family_id = ea.family_id 
            WHERE ea.event_id = $1`,
           [event.id]
         );
@@ -118,7 +118,7 @@ router.get('/:id', requireAuth, requireFamily, async (req: FamilyRequest, res: R
     const attendeesResult = await pool.query(
       `SELECT ea.*, fm.name as family_member_name, fm.color as family_member_color 
        FROM event_attendees ea 
-       LEFT JOIN family_members fm ON ea.family_member_id = fm.id 
+       LEFT JOIN family_members fm ON ea.family_member_id = fm.id AND fm.family_id = ea.family_id 
        WHERE ea.event_id = $1`,
       [id]
     );
@@ -237,7 +237,7 @@ router.post(
       const attendeesResult = await pool.query(
         `SELECT ea.*, fm.name as family_member_name, fm.color as family_member_color 
          FROM event_attendees ea 
-         LEFT JOIN family_members fm ON ea.family_member_id = fm.id 
+         LEFT JOIN family_members fm ON ea.family_member_id = fm.id AND fm.family_id = ea.family_id 
          WHERE ea.event_id = $1`,
         [newEvent.id]
       );
@@ -396,7 +396,7 @@ router.put(
       const attendeesResult = await pool.query(
         `SELECT ea.*, fm.name as family_member_name, fm.color as family_member_color 
          FROM event_attendees ea 
-         LEFT JOIN family_members fm ON ea.family_member_id = fm.id 
+         LEFT JOIN family_members fm ON ea.family_member_id = fm.id AND fm.family_id = ea.family_id 
          WHERE ea.event_id = $1`,
         [id]
       );

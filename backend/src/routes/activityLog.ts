@@ -1,9 +1,13 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { body, query, validationResult } from 'express-validator';
 import pool from '../database/db';
+import { requireFamily, type FamilyRequest } from '../middleware/family';
 import { wsManager } from '../realtime/websocket';
 
 const router = Router();
+
+// Every route here is scoped to the caller's active family
+router.use(requireFamily);
 
 // Get recent activity logs
 router.get(
@@ -13,7 +17,7 @@ router.get(
         query('user_id').optional().trim(),
         query('entity_type').optional().trim(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -22,9 +26,8 @@ router.get(
         try {
             const { limit = 50, user_id, entity_type } = req.query;
 
-            let queryStr = 'SELECT * FROM activity_log';
-            const conditions = [];
-            const params = [];
+            const conditions = ['family_id = $1'];
+            const params: unknown[] = [req.familyId];
 
             if (user_id) {
                 params.push(user_id);
@@ -36,14 +39,12 @@ router.get(
                 conditions.push(`entity_type = $${params.length}`);
             }
 
-            if (conditions.length > 0) {
-                queryStr += ` WHERE ${conditions.join(' AND ')}`;
-            }
-
-            queryStr += ` ORDER BY created_at DESC LIMIT $${params.length + 1}`;
             params.push(limit);
 
-            const result = await pool.query(queryStr, params);
+            const result = await pool.query(
+                `SELECT * FROM activity_log WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC LIMIT $${params.length}`,
+                params
+            );
             res.json(result.rows);
         } catch (error) {
             console.error('Error fetching activity logs:', error);
@@ -64,7 +65,7 @@ router.post(
         body('description').trim().notEmpty().withMessage('Description is required'),
         body('metadata').optional().isObject(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -75,16 +76,16 @@ router.post(
 
             const result = await pool.query(
                 `INSERT INTO activity_log 
-                (user_id, user_name, action_type, entity_type, entity_id, description, metadata) 
-                VALUES ($1, $2, $3, $4, $5, $6, $7) 
+                (user_id, user_name, action_type, entity_type, entity_id, description, metadata, family_id) 
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8) 
                 RETURNING *`,
-                [user_id, user_name || null, action_type, entity_type, entity_id || null, description, metadata ? JSON.stringify(metadata) : null]
+                [user_id, user_name || null, action_type, entity_type, entity_id || null, description, metadata ? JSON.stringify(metadata) : null, req.familyId]
             );
 
             const activity = result.rows[0];
 
-            // Broadcast activity to all connected clients
-            wsManager.broadcastActivityLog(activity);
+            // Broadcast activity to connected members of the family
+            await wsManager.broadcastActivityLog(activity);
 
             res.status(201).json(activity);
         } catch (error) {
@@ -100,7 +101,7 @@ router.delete(
     [
         query('days').optional().isInt({ min: 1, max: 365 }).toInt(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -111,8 +112,9 @@ router.delete(
 
             const result = await pool.query(
                 `DELETE FROM activity_log 
-                WHERE created_at < NOW() - INTERVAL '${days} days' 
+                WHERE family_id = $1 AND created_at < NOW() - INTERVAL '${days} days' 
                 RETURNING id`,
+                [req.familyId]
             );
 
             res.json({
@@ -128,6 +130,7 @@ router.delete(
 
 // Helper function to log activities (can be imported by other routes)
 export const logActivity = async (
+    familyId: string,
     userId: string,
     userName: string,
     actionType: string,
@@ -139,14 +142,14 @@ export const logActivity = async (
     try {
         const result = await pool.query(
             `INSERT INTO activity_log 
-            (user_id, user_name, action_type, entity_type, entity_id, description, metadata) 
-            VALUES ($1, $2, $3, $4, $5, $6, $7) 
+            (user_id, user_name, action_type, entity_type, entity_id, description, metadata, family_id) 
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8) 
             RETURNING *`,
-            [userId, userName, actionType, entityType, entityId, description, metadata ? JSON.stringify(metadata) : null]
+            [userId, userName, actionType, entityType, entityId, description, metadata ? JSON.stringify(metadata) : null, familyId]
         );
 
         // Broadcast to WebSocket clients
-        wsManager.broadcastActivityLog(result.rows[0]);
+        await wsManager.broadcastActivityLog(result.rows[0]);
     } catch (error) {
         console.error('Error logging activity:', error);
         // Don't throw error - logging should not break main functionality

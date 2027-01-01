@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { body, validationResult } from 'express-validator';
+import { requireFamily, type FamilyRequest } from '../middleware/family';
 import {
     savePushSubscription,
     removePushSubscription,
@@ -23,6 +24,7 @@ router.get('/vapid-public-key', (req: Request, res: Response) => {
 // Subscribe to push notifications
 router.post(
     '/subscribe',
+    requireFamily,
     [
         body('user_id').trim().notEmpty().withMessage('User ID is required'),
         body('subscription').isObject().withMessage('Subscription object is required'),
@@ -31,7 +33,7 @@ router.post(
         body('subscription.keys.p256dh').trim().notEmpty().withMessage('p256dh key is required'),
         body('subscription.keys.auth').trim().notEmpty().withMessage('auth key is required'),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -41,7 +43,7 @@ router.post(
             const { user_id, subscription } = req.body;
             const userAgent = req.get('User-Agent');
 
-            await savePushSubscription(user_id, subscription as PushSubscription, userAgent);
+            await savePushSubscription(req.familyId, user_id, subscription as PushSubscription, userAgent);
 
             res.json({
                 success: true,

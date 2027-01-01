@@ -1,13 +1,15 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import pool from '../database/db';
-import { requireAuth } from '../middleware/auth';
 import { requireFamily, type FamilyRequest } from '../middleware/family';
 
 const router = Router();
 
+// Every route here is scoped to the caller's active family
+router.use(requireFamily);
+
 // Get all transactions
-router.get('/', requireAuth, requireFamily, async (req: FamilyRequest, res: Response) => {
+router.get('/', async (req: FamilyRequest, res: Response) => {
     try {
         const { start_date, end_date } = req.query;
         let query = 'SELECT * FROM transactions WHERE family_id = $1';
@@ -31,14 +33,14 @@ router.get('/', requireAuth, requireFamily, async (req: FamilyRequest, res: Resp
 });
 
 // Export transactions as CSV
-router.get('/export/csv', async (req: Request, res: Response) => {
+router.get('/export/csv', async (req: FamilyRequest, res: Response) => {
     try {
         const { start_date, end_date } = req.query;
-        let query = 'SELECT * FROM transactions';
-        const params: string[] = [];
+        let query = 'SELECT * FROM transactions WHERE family_id = $1';
+        const params = [req.familyId];
 
         if (start_date && end_date) {
-            query += ' WHERE date BETWEEN $1 AND $2';
+            query += ' AND date BETWEEN $2 AND $3';
             params.push(start_date as string, end_date as string);
         }
 
@@ -75,10 +77,10 @@ router.get('/export/csv', async (req: Request, res: Response) => {
 });
 
 // Get single transaction
-router.get('/:id', async (req: Request, res: Response) => {
+router.get('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const result = await pool.query('SELECT * FROM transactions WHERE id = $1', [id]);
+        const result = await pool.query('SELECT * FROM transactions WHERE id = $1 AND family_id = $2', [id, req.familyId]);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Transaction not found' });
@@ -92,7 +94,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 });
 
 // Get transaction summary statistics
-router.get('/stats/summary', async (req: Request, res: Response) => {
+router.get('/stats/summary', async (req: FamilyRequest, res: Response) => {
     try {
         const { startDate, endDate } = req.query;
 
@@ -106,8 +108,8 @@ router.get('/stats/summary', async (req: Request, res: Response) => {
             FROM transactions
         `;
 
-        const params = [];
-        const conditions = [];
+        const params: unknown[] = [req.familyId];
+        const conditions = ['family_id = $1'];
 
         if (startDate) {
             params.push(startDate);
@@ -118,9 +120,7 @@ router.get('/stats/summary', async (req: Request, res: Response) => {
             conditions.push(`date <= $${params.length}`);
         }
 
-        if (conditions.length > 0) {
-            query += ` WHERE ${conditions.join(' AND ')}`;
-        }
+        query += ` WHERE ${conditions.join(' AND ')}`;
 
         const result = await pool.query(query, params);
         res.json(result.rows[0]);
@@ -131,7 +131,7 @@ router.get('/stats/summary', async (req: Request, res: Response) => {
 });
 
 // Get transactions by category
-router.get('/stats/by-category', async (req: Request, res: Response) => {
+router.get('/stats/by-category', async (req: FamilyRequest, res: Response) => {
     try {
         const { type, startDate, endDate } = req.query;
 
@@ -144,8 +144,8 @@ router.get('/stats/by-category', async (req: Request, res: Response) => {
             FROM transactions
         `;
 
-        const params = [];
-        const conditions = [];
+        const params: unknown[] = [req.familyId];
+        const conditions = ['family_id = $1'];
 
         if (type) {
             params.push(type);
@@ -160,9 +160,7 @@ router.get('/stats/by-category', async (req: Request, res: Response) => {
             conditions.push(`date <= $${params.length}`);
         }
 
-        if (conditions.length > 0) {
-            query += ` WHERE ${conditions.join(' AND ')}`;
-        }
+        query += ` WHERE ${conditions.join(' AND ')}`;
 
         query += ' GROUP BY category, type ORDER BY total DESC';
 
@@ -189,7 +187,7 @@ router.post(
         body('description').optional().trim(),
         body('payment_method').optional().trim(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -198,8 +196,8 @@ router.post(
         try {
             const { type, category, amount, description, date, payment_method, added_by, is_recurring, recurrence_frequency, recurrence_end_date } = req.body;
             const result = await pool.query(
-                'INSERT INTO transactions (type, category, amount, description, date, payment_method, added_by, is_recurring, recurrence_frequency, recurrence_end_date) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *',
-                [type, category, amount, description || null, date, payment_method || null, added_by, is_recurring || false, recurrence_frequency || null, recurrence_end_date || null]
+                'INSERT INTO transactions (type, category, amount, description, date, payment_method, added_by, is_recurring, recurrence_frequency, recurrence_end_date, family_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *',
+                [type, category, amount, description || null, date, payment_method || null, added_by, is_recurring || false, recurrence_frequency || null, recurrence_end_date || null, req.familyId]
             );
             res.status(201).json(result.rows[0]);
         } catch (error) {
@@ -220,7 +218,7 @@ router.put(
         body('description').optional().trim(),
         body('payment_method').optional().trim(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -260,10 +258,10 @@ router.put(
             }
 
             updates.push(`updated_at = CURRENT_TIMESTAMP`);
-            values.push(id);
+            values.push(id, req.familyId);
 
             const result = await pool.query(
-                `UPDATE transactions SET ${updates.join(', ')} WHERE id = $${paramCount} RETURNING *`,
+                `UPDATE transactions SET ${updates.join(', ')} WHERE id = $${paramCount} AND family_id = $${paramCount + 1} RETURNING *`,
                 values
             );
 
@@ -280,10 +278,10 @@ router.put(
 );
 
 // Delete transaction
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const result = await pool.query('DELETE FROM transactions WHERE id = $1 RETURNING *', [id]);
+        const result = await pool.query('DELETE FROM transactions WHERE id = $1 AND family_id = $2 RETURNING *', [id, req.familyId]);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Transaction not found' });

@@ -47,17 +47,18 @@ export interface PushNotificationPayload {
 
 // Save push subscription
 export const savePushSubscription = async (
+    familyId: string | undefined,
     userId: string,
     subscription: PushSubscription,
     userAgent?: string
 ): Promise<void> => {
     try {
         await pool.query(
-            `INSERT INTO device_tokens (user_id, endpoint, keys, user_agent)
-            VALUES ($1, $2, $3, $4)
+            `INSERT INTO device_tokens (user_id, endpoint, keys, user_agent, family_id)
+            VALUES ($1, $2, $3, $4, $5)
             ON CONFLICT (endpoint) 
-            DO UPDATE SET user_id = $1, keys = $3, user_agent = $4, updated_at = NOW()`,
-            [userId, subscription.endpoint, JSON.stringify(subscription.keys), userAgent]
+            DO UPDATE SET user_id = $1, keys = $3, user_agent = $4, family_id = $5, updated_at = NOW()`,
+            [userId, subscription.endpoint, JSON.stringify(subscription.keys), userAgent, familyId]
         );
         console.log(`Push subscription saved for user ${userId}`);
     } catch (error) {
@@ -80,12 +81,12 @@ export const removePushSubscription = async (endpoint: string): Promise<void> =>
     }
 };
 
-// Get all subscriptions for a user
-export const getUserSubscriptions = async (userId: string): Promise<PushSubscription[]> => {
+// Get all subscriptions for a user. User ids here are display names, which are only unique within a family.
+export const getUserSubscriptions = async (familyId: string | null | undefined, userId: string): Promise<PushSubscription[]> => {
     try {
         const result = await pool.query(
-            `SELECT endpoint, keys FROM device_tokens WHERE user_id = $1`,
-            [userId]
+            `SELECT endpoint, keys FROM device_tokens WHERE family_id = $1 AND user_id = $2`,
+            [familyId, userId]
         );
 
         return result.rows.map(row => ({
@@ -125,10 +126,11 @@ export const sendPushToSubscription = async (
 
 // Send push notification to a user (all their devices)
 export const sendPushToUser = async (
+    familyId: string | null | undefined,
     userId: string,
     payload: PushNotificationPayload
 ): Promise<{ sent: number; failed: number }> => {
-    const subscriptions = await getUserSubscriptions(userId);
+    const subscriptions = await getUserSubscriptions(familyId, userId);
 
     if (subscriptions.length === 0) {
         console.log(`No push subscriptions found for user ${userId}`);
@@ -153,6 +155,7 @@ export const sendPushToUser = async (
 
 // Send push notification to multiple users
 export const sendPushToUsers = async (
+    familyId: string | null | undefined,
     userIds: string[],
     payload: PushNotificationPayload
 ): Promise<{ totalSent: number; totalFailed: number }> => {
@@ -160,7 +163,7 @@ export const sendPushToUsers = async (
     let totalFailed = 0;
 
     for (const userId of userIds) {
-        const { sent, failed } = await sendPushToUser(userId, payload);
+        const { sent, failed } = await sendPushToUser(familyId, userId, payload);
         totalSent += sent;
         totalFailed += failed;
     }
@@ -169,8 +172,8 @@ export const sendPushToUsers = async (
 };
 
 // Predefined notification types
-export const sendTaskDueNotification = async (userId: string, taskTitle: string, dueIn: string): Promise<void> => {
-    await sendPushToUser(userId, {
+export const sendTaskDueNotification = async (familyId: string | null, userId: string, taskTitle: string, dueIn: string): Promise<void> => {
+    await sendPushToUser(familyId, userId, {
         title: '📋 Task Due Soon',
         body: `"${taskTitle}" is due ${dueIn}`,
         icon: '/icon-192.png',
@@ -184,8 +187,8 @@ export const sendTaskDueNotification = async (userId: string, taskTitle: string,
     });
 };
 
-export const sendEventStartingNotification = async (userId: string, eventTitle: string, startsIn: string): Promise<void> => {
-    await sendPushToUser(userId, {
+export const sendEventStartingNotification = async (familyId: string | null, userId: string, eventTitle: string, startsIn: string): Promise<void> => {
+    await sendPushToUser(familyId, userId, {
         title: '📅 Event Starting Soon',
         body: `"${eventTitle}" starts ${startsIn}`,
         icon: '/icon-192.png',
@@ -200,8 +203,8 @@ export const sendEventStartingNotification = async (userId: string, eventTitle: 
     });
 };
 
-export const sendNewMessageNotification = async (recipientId: string, senderName: string, preview: string): Promise<void> => {
-    await sendPushToUser(recipientId, {
+export const sendNewMessageNotification = async (familyId: string | null, recipientId: string, senderName: string, preview: string): Promise<void> => {
+    await sendPushToUser(familyId, recipientId, {
         title: `💬 New message from ${senderName}`,
         body: preview,
         icon: '/icon-192.png',
@@ -215,11 +218,11 @@ export const sendNewMessageNotification = async (recipientId: string, senderName
     });
 };
 
-export const sendBudgetAlertNotification = async (userId: string, category: string, percentage: number): Promise<void> => {
+export const sendBudgetAlertNotification = async (familyId: string | null, userId: string, category: string, percentage: number): Promise<void> => {
     const emoji = percentage >= 100 ? '🚨' : percentage >= 90 ? '⚠️' : '💰';
     const urgency = percentage >= 100 ? 'exceeded' : 'approaching';
 
-    await sendPushToUser(userId, {
+    await sendPushToUser(familyId, userId, {
         title: `${emoji} Budget Alert`,
         body: `You've ${urgency} your ${category} budget (${percentage}%)`,
         icon: '/icon-192.png',
@@ -234,8 +237,8 @@ export const sendBudgetAlertNotification = async (userId: string, category: stri
     });
 };
 
-export const sendShoppingListUpdateNotification = async (userIds: string[], itemsAdded: number, addedBy: string): Promise<void> => {
-    await sendPushToUsers(userIds, {
+export const sendShoppingListUpdateNotification = async (familyId: string | null, userIds: string[], itemsAdded: number, addedBy: string): Promise<void> => {
+    await sendPushToUsers(familyId, userIds, {
         title: '🛒 Shopping List Updated',
         body: `${addedBy} added ${itemsAdded} item${itemsAdded > 1 ? 's' : ''} to the shopping list`,
         icon: '/icon-192.png',
@@ -249,8 +252,8 @@ export const sendShoppingListUpdateNotification = async (userIds: string[], item
     });
 };
 
-export const sendMealPrepReminderNotification = async (userId: string, mealName: string, prepTime: string): Promise<void> => {
-    await sendPushToUser(userId, {
+export const sendMealPrepReminderNotification = async (familyId: string | null, userId: string, mealName: string, prepTime: string): Promise<void> => {
+    await sendPushToUser(familyId, userId, {
         title: '🍽️ Meal Prep Reminder',
         body: `Time to start preparing "${mealName}" (${prepTime})`,
         icon: '/icon-192.png',

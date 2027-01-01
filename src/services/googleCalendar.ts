@@ -2,6 +2,8 @@
 /// <reference types="gapi.auth2" />
 /// <reference types="gapi.client.calendar-v3" />
 
+import { format } from 'date-fns';
+
 declare const gapi: typeof import('gapi-script').gapi;
 
 // Google Calendar API configuration
@@ -125,7 +127,7 @@ class GoogleCalendarService {
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             },
             end: {
-                dateTime: endDateTime.toISOString().slice(0, -5), // Remove milliseconds and Z
+                dateTime: format(endDateTime, "yyyy-MM-dd'T'HH:mm:ss"), // Local time, as in start
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             },
             colorId: event.type === 'family' ? '9' : event.type === 'personal' ? '10' : '11',
@@ -151,7 +153,7 @@ class GoogleCalendarService {
         return {
             id: gEvent.id,
             title: gEvent.summary,
-            date: dateTime.toISOString().split('T')[0],
+            date: format(dateTime, 'yyyy-MM-dd'),
             time: dateTime.toTimeString().slice(0, 5),
             type: type,
             description: gEvent.description || '',

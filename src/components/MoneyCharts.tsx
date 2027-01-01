@@ -1,4 +1,5 @@
 import { TrendingUp, TrendingDown, PieChart as PieChartIcon } from 'lucide-react'
+import { parseISO } from 'date-fns'
 import './money-charts.css'
 
 // Helper function to get percentage width class
@@ -45,7 +46,7 @@ export function MoneyCharts({ transactions }: MoneyChartsProps) {
         const monthlyData: Record<string, { income: number; expense: number }> = {}
 
         transactions.forEach(t => {
-            const month = new Date(t.date).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+            const month = parseISO(t.date).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
             if (!monthlyData[month]) {
                 monthlyData[month] = { income: 0, expense: 0 }
             }

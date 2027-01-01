@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { parseISO } from 'date-fns';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { UtensilsCrossed, Clock, TrendingUp, Star, Lightbulb } from 'lucide-react';
 import analyticsAPI, { type MealInsights as MealInsightsData } from '../services/analytics';
@@ -118,7 +119,7 @@ export const MealInsights: React.FC = () => {
                                         Made <span className="font-semibold text-orange-600">{meal.timesMade}x</span>
                                     </p>
                                     <p className="text-gray-600">
-                                        Last: <span className="font-medium">{new Date(meal.lastMade).toLocaleDateString()}</span>
+                                        Last: <span className="font-medium">{parseISO(meal.lastMade).toLocaleDateString()}</span>
                                     </p>
                                     {meal.daysSinceLastMade > 30 && (
                                         <p className="text-orange-600 font-medium flex items-center mt-2">

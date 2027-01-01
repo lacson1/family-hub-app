@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { format, parseISO } from 'date-fns';
 import { Repeat, X } from 'lucide-react';
 
 export interface RecurrenceRule {
@@ -188,13 +189,13 @@ export const RecurrenceSelector: React.FC<RecurrenceSelectorProps> = ({ value, o
                             value={endDate}
                             onChange={(e) => handleEndDateChange(e.target.value)}
                             className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-                            min={new Date().toISOString().split('T')[0]}
+                            min={format(new Date(), 'yyyy-MM-dd')}
                             aria-label="Recurrence end date"
                             title="Recurrence end date"
                         />
                         {endDate && (
                             <p className="text-xs text-gray-500 mt-1">
-                                Repeats until {new Date(endDate).toLocaleDateString()}
+                                Repeats until {parseISO(endDate).toLocaleDateString()}
                             </p>
                         )}
                     </div>
@@ -210,7 +211,7 @@ export const RecurrenceSelector: React.FC<RecurrenceSelectorProps> = ({ value, o
                             )}
                             {endDate && (
                                 <span className="text-gray-500 font-normal">
-                                    {' '}until {new Date(endDate).toLocaleDateString()}
+                                    {' '}until {parseISO(endDate).toLocaleDateString()}
                                 </span>
                             )}
                         </p>

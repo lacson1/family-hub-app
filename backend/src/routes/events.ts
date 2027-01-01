@@ -6,6 +6,7 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import { requireAuth } from '../middleware/auth';
 import { requireFamily, type FamilyRequest } from '../middleware/family';
+import { recordUploads } from '../services/uploads';
 
 const router = Router();
 
@@ -455,6 +456,7 @@ router.post('/:id/attachments', requireAuth, requireFamily, upload.single('file'
     }
 
     const fileUrl = `/uploads/events/${req.file.filename}`;
+    await recordUploads(req.familyId, [fileUrl]);
 
     const result = await pool.query(
       `INSERT INTO event_attachments (event_id, file_name, file_url, file_type, file_size, uploaded_by, family_id) 

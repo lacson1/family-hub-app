@@ -30,6 +30,7 @@ import dashboardRouter from './routes/dashboard';
 import analyticsRouter from './routes/analytics';
 import uploadRouter from './routes/upload';
 import pushRouter from './routes/push';
+import { serveUpload } from './services/uploads';
 
 dotenv.config();
 
@@ -72,8 +73,8 @@ app.use('/api/analytics', requireAuth, requireCsrf, analyticsRouter);
 app.use('/api/upload', requireAuth, requireCsrf, uploadRouter);
 app.use('/api/push', requireAuth, requireCsrf, pushRouter);
 
-// Serve uploaded files
-app.use('/uploads', express.static('uploads'));
+// Serve uploaded files to members of the family they belong to
+app.get('/uploads/*', requireAuth, serveUpload);
 
 // Error handling middleware
 // eslint-disable-next-line @typescript-eslint/no-unused-vars

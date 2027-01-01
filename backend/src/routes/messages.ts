@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { body, validationResult, query } from 'express-validator';
 import pool from '../database/db';
 import { requireFamily, type FamilyRequest } from '../middleware/family';
+import { recordUploads } from '../services/uploads';
 import multer, { FileFilterCallback } from 'multer';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
@@ -240,6 +241,8 @@ router.post('/upload', upload.single('file'), async (req: FamilyRequest & { file
         const fileUrl = `/uploads/${req.file.filename}`;
         const fileType = req.file.mimetype;
         const fileName = req.file.originalname;
+
+        await recordUploads(req.familyId, [fileUrl]);
 
         res.status(201).json({
             url: fileUrl,

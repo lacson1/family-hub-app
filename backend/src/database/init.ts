@@ -67,6 +67,22 @@ const backfillFamilyIds = async (client: PoolClient) => {
   await inherit();
 };
 
+// Files uploaded before ownership was recorded belong to the one family whose rows link to them
+const backfillUploads = async (client: PoolClient) => {
+  await client.query(`
+    INSERT INTO uploads (url, family_id)
+    SELECT url, (array_agg(family_id))[1] FROM (
+      SELECT attachment_url AS url, family_id FROM messages
+      UNION SELECT file_url, family_id FROM event_attachments
+      UNION SELECT photo_url, family_id FROM meals
+      UNION SELECT avatar_url, family_id FROM family_members
+    ) links
+    WHERE url LIKE '/uploads/%' AND family_id IS NOT NULL
+    GROUP BY url HAVING COUNT(*) = 1
+    ON CONFLICT (url) DO NOTHING
+  `);
+};
+
 export const initDatabase = async () => {
   const client = await pool.connect();
   try {
@@ -480,6 +496,15 @@ export const initDatabase = async () => {
       );
     `);
 
+    // Which family each uploaded file belongs to
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS uploads (
+        url TEXT PRIMARY KEY,
+        family_id UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
     // Create indexes for better performance
     await client.query(`
       CREATE INDEX IF NOT EXISTS idx_families_created_by ON families(created_by);
@@ -581,6 +606,7 @@ export const initDatabase = async () => {
     `);
 
     await backfillFamilyIds(client);
+    await backfillUploads(client);
 
     console.log('Database tables created successfully');
   } catch (error) {

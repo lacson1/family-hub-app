@@ -26,6 +26,7 @@ self.addEventListener('fetch', (event) => {
     if (event.request.url.startsWith('ws://') ||
         event.request.url.startsWith('wss://') ||
         url.pathname.startsWith('/api/') ||
+        url.pathname.startsWith('/uploads/') ||
         url.searchParams.has('token')) {
         return;
     }

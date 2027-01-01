@@ -1,11 +1,16 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
+import { requireFamily, type FamilyRequest } from '../middleware/family';
+import { recordUploads } from '../services/uploads';
 import { uploadMealPhoto, uploadReceipt, uploadProfilePhoto, uploadEventPhoto } from '../middleware/multer';
 import { processImage, createProfilePicture, optimizeReceipt } from '../utils/imageProcessing';
 
 const router = Router();
 
+// Uploaded files belong to the caller's active family
+router.use(requireFamily);
+
 // Upload meal photo
-router.post('/meal-photo', (req: Request, res: Response) => {
+router.post('/meal-photo', (req: FamilyRequest, res: Response) => {
     uploadMealPhoto(req, res, async (err) => {
         if (err) {
             return res.status(400).json({ error: err.message });
@@ -25,14 +30,14 @@ router.post('/meal-photo', (req: Request, res: Response) => {
                 thumbnailSize: 400
             });
 
-            res.json({
-                success: true,
-                files: {
-                    original: `/uploads/meals/${req.file.filename}`,
-                    optimized: `/${processed.optimized.replace(/\\/g, '/')}`,
-                    thumbnail: processed.thumbnail ? `/${processed.thumbnail.replace(/\\/g, '/')}` : null
-                }
-            });
+            const files = {
+                original: `/uploads/meals/${req.file.filename}`,
+                optimized: `/${processed.optimized.replace(/\\/g, '/')}`,
+                thumbnail: processed.thumbnail ? `/${processed.thumbnail.replace(/\\/g, '/')}` : null
+            };
+            await recordUploads(req.familyId, Object.values(files));
+
+            res.json({ success: true, files });
         } catch (error) {
             console.error('Error processing meal photo:', error);
             res.status(500).json({ error: 'Failed to process image' });
@@ -41,7 +46,7 @@ router.post('/meal-photo', (req: Request, res: Response) => {
 });
 
 // Upload receipt photo
-router.post('/receipt', (req: Request, res: Response) => {
+router.post('/receipt', (req: FamilyRequest, res: Response) => {
     uploadReceipt(req, res, async (err) => {
         if (err) {
             return res.status(400).json({ error: err.message });
@@ -55,13 +60,13 @@ router.post('/receipt', (req: Request, res: Response) => {
             // Optimize for text readability
             const optimizedPath = await optimizeReceipt(req.file.path);
 
-            res.json({
-                success: true,
-                files: {
-                    original: `/uploads/receipts/${req.file.filename}`,
-                    optimized: `/${optimizedPath.replace(/\\/g, '/')}`
-                }
-            });
+            const files = {
+                original: `/uploads/receipts/${req.file.filename}`,
+                optimized: `/${optimizedPath.replace(/\\/g, '/')}`
+            };
+            await recordUploads(req.familyId, Object.values(files));
+
+            res.json({ success: true, files });
         } catch (error) {
             console.error('Error processing receipt:', error);
             res.status(500).json({ error: 'Failed to process receipt' });
@@ -70,7 +75,7 @@ router.post('/receipt', (req: Request, res: Response) => {
 });
 
 // Upload profile photo
-router.post('/profile-photo', (req: Request, res: Response) => {
+router.post('/profile-photo', (req: FamilyRequest, res: Response) => {
     uploadProfilePhoto(req, res, async (err) => {
         if (err) {
             return res.status(400).json({ error: err.message });
@@ -84,15 +89,15 @@ router.post('/profile-photo', (req: Request, res: Response) => {
             // Create profile picture versions
             const processed = await createProfilePicture(req.file.path);
 
-            res.json({
-                success: true,
-                files: {
-                    original: `/uploads/profiles/${req.file.filename}`,
-                    large: `/${processed.original.replace(/\\/g, '/')}`,
-                    medium: `/${processed.optimized.replace(/\\/g, '/')}`,
-                    thumbnail: processed.thumbnail ? `/${processed.thumbnail.replace(/\\/g, '/')}` : null
-                }
-            });
+            const files = {
+                original: `/uploads/profiles/${req.file.filename}`,
+                large: `/${processed.original.replace(/\\/g, '/')}`,
+                medium: `/${processed.optimized.replace(/\\/g, '/')}`,
+                thumbnail: processed.thumbnail ? `/${processed.thumbnail.replace(/\\/g, '/')}` : null
+            };
+            await recordUploads(req.familyId, Object.values(files));
+
+            res.json({ success: true, files });
         } catch (error) {
             console.error('Error processing profile photo:', error);
             res.status(500).json({ error: 'Failed to process profile photo' });
@@ -101,7 +106,7 @@ router.post('/profile-photo', (req: Request, res: Response) => {
 });
 
 // Upload event photo
-router.post('/event-photo', (req: Request, res: Response) => {
+router.post('/event-photo', (req: FamilyRequest, res: Response) => {
     uploadEventPhoto(req, res, async (err) => {
         if (err) {
             return res.status(400).json({ error: err.message });
@@ -121,14 +126,14 @@ router.post('/event-photo', (req: Request, res: Response) => {
                 thumbnailSize: 400
             });
 
-            res.json({
-                success: true,
-                files: {
-                    original: `/uploads/events/${req.file.filename}`,
-                    optimized: `/${processed.optimized.replace(/\\/g, '/')}`,
-                    thumbnail: processed.thumbnail ? `/${processed.thumbnail.replace(/\\/g, '/')}` : null
-                }
-            });
+            const files = {
+                original: `/uploads/events/${req.file.filename}`,
+                optimized: `/${processed.optimized.replace(/\\/g, '/')}`,
+                thumbnail: processed.thumbnail ? `/${processed.thumbnail.replace(/\\/g, '/')}` : null
+            };
+            await recordUploads(req.familyId, Object.values(files));
+
+            res.json({ success: true, files });
         } catch (error) {
             console.error('Error processing event photo:', error);
             res.status(500).json({ error: 'Failed to process image' });

@@ -74,7 +74,16 @@ export default defineConfig({
         {
             name: 'firefox',
             testIgnore: VISUAL_TESTS,
-            use: { ...devices['Desktop Firefox'] },
+            use: {
+                ...devices['Desktop Firefox'],
+                launchOptions: {
+                    firefoxUserPrefs: {
+                        // Headless Firefox on Linux reports no mouse, which turns hover styles off. 6 = fine pointer + hover
+                        'ui.primaryPointerCapabilities': 6,
+                        'ui.allPointerCapabilities': 6,
+                    },
+                },
+            },
         },
 
         {

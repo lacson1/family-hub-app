@@ -46,11 +46,12 @@ export class FamilyTreePage {
         await getDialog(this.page).getByRole('button', { name: 'Show Additional Information' }).click();
     }
 
-    async addMember(member: { name: string; role: string; phone?: string; email?: string }) {
+    async addMember(member: { name: string; role: string; phone?: string; email?: string; birthDate?: string }) {
         await this.addMemberButton.click();
         await this.memberNameInput.fill(member.name);
         await this.chooseRole(member.role);
-        if (member.phone || member.email) await this.showAdditionalInformation();
+        if (member.phone || member.email || member.birthDate) await this.showAdditionalInformation();
+        if (member.birthDate) await getDialog(this.page).getByLabel('Birth date').fill(member.birthDate);
         if (member.phone) await this.memberPhoneInput.fill(member.phone);
         if (member.email) await this.memberEmailInput.fill(member.email);
         await submitDialog(this.page);

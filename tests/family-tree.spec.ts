@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { DashboardPage } from './page-objects/DashboardPage';
 import { FamilyTreePage } from './page-objects/FamilyTreePage';
 import { login } from './utils/auth-helpers';
-import { unique } from './utils/ui-helpers';
+import { daysFromNow, unique } from './utils/ui-helpers';
 import { faker } from '@faker-js/faker';
 
 test.describe('Family Tree Management', () => {
@@ -33,6 +33,16 @@ test.describe('Family Tree Management', () => {
         });
 
         await familyTreePage.expectMemberVisible(memberName);
+    });
+
+    test('should not count a birthday that is still to come in the age', async () => {
+        const name = unique('Member');
+        const birthday = daysFromNow(2);
+        const birthDate = `${Number(birthday.slice(0, 4)) - 20}${birthday.slice(4)}`;
+        await familyTreePage.addMember({ name, role: 'Sibling', birthDate });
+
+        await familyTreePage.gotoTree();
+        await expect(familyTreePage.getMember(name).locator('..')).toContainText('Age: 19');
     });
 
     test('should edit family member details', async () => {

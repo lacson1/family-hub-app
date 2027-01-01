@@ -2289,7 +2289,10 @@ function App() {
     )
   }
 
-  const renderDashboard = () => (
+  const renderDashboard = () => {
+    const conversations = getConversations()
+
+    return (
     <div className="space-y-6 animate-fade-in">
       {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -2426,12 +2429,37 @@ function App() {
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
-        <div className="text-center py-8">
-          <p className="text-gray-500 text-sm">No messages yet</p>
-        </div>
+        {conversations.length === 0 ? (
+          <div className="text-center py-8">
+            <p className="text-gray-500 text-sm">No messages yet</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {conversations.slice(0, 3).map(({ personId, personName, lastMessage, unreadCount }) => (
+              <button
+                key={personId}
+                onClick={() => {
+                  setSelectedConversation(personId)
+                  setActiveTab('messages')
+                }}
+                className="w-full text-left flex items-center justify-between gap-3 p-3 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-900">{personName}</p>
+                  <p className={`text-xs truncate mt-0.5 ${unreadCount > 0 ? 'font-medium text-gray-900' : 'text-gray-500'}`}>
+                    {lastMessage.senderId === currentUser?.id ? 'You: ' : ''}
+                    {lastMessage.content}
+                  </p>
+                </div>
+                <span className="text-xs text-gray-500 flex-shrink-0">{new Date(lastMessage.timestamp).toLocaleDateString()}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
-  )
+    )
+  }
 
   const renderCalendar = () => {
     return (

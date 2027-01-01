@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Trash2, Users, Heart, Baby, UserPlus, Search, Filter, Download, Eye, Grid3x3, List, GitBranch } from 'lucide-react';
 import { Avatar } from './Avatar';
+import { getAge } from '../utils/age';
 
 interface FamilyMember {
     id: string;
@@ -213,7 +214,7 @@ export function EnhancedFamilyTree({
                     <p className="text-xs text-gray-500 text-center mt-1">{person.role}</p>
                     {person.birth_date && (
                         <p className="text-xs text-gray-400 mt-1">
-                            Age: {new Date().getFullYear() - new Date(person.birth_date).getFullYear()}
+                            Age: {getAge(person.birth_date)}
                         </p>
                     )}
                 </div>

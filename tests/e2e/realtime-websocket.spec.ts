@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { API_BASE_URL } from '../utils/api-helpers';
-import { createTestUser, login, navigateTo } from '../utils/auth-helpers';
+import { createTestUser, expectOnPage, login, navigateTo } from '../utils/auth-helpers';
 import { daysFromNow, getDialog, submitDialog, unique } from '../utils/ui-helpers';
 import { MealsPage } from '../page-objects/MealsPage';
 import { ShoppingPage } from '../page-objects/ShoppingPage';
@@ -163,6 +163,12 @@ test.describe('Real-time Updates', () => {
         await submitDialog(page1);
 
         await expect(page2.locator('main').getByText(content).first()).toBeVisible();
+
+        // The dashboard shows it too, and opens the conversation
+        await navigateTo(page2, 'Dashboard');
+        await page2.locator('main').getByRole('button', { name: content }).click();
+        await expectOnPage(page2, 'Messages');
+        await expect(page2.locator('main').getByText(content)).toBeVisible();
     });
 
     test('should broadcast activity to all users', async () => {

@@ -1,64 +1,70 @@
 // Service Worker for Family Hub App
-const CACHE_NAME = 'family-hub-v1';
-const urlsToCache = [
-    '/',
-    '/index.html',
-    '/manifest.json',
-];
+// Changing this name makes browsers drop what the previous version saved
+const CACHE_NAME = 'family-hub-v2';
+const PAGE = '/';
+const urlsToCache = [PAGE, '/manifest.json'];
 
-// Install event - cache essential files
+// Install event - save what the app needs to open offline
 self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
-        .then((cache) => {
-            console.log('Opened cache');
-            return cache.addAll(urlsToCache);
-        })
+        // 'reload' skips the browser's own cache, which may hold an older version
+        .then((cache) => cache.addAll(urlsToCache.map((url) => new Request(url, { cache: 'reload' }))))
     );
     // Force the waiting service worker to become the active service worker
     self.skipWaiting();
 });
 
-// Fetch event - serve from cache, fallback to network
+// Hosts that send the app's page for unknown addresses also send it for missing files
+const isPage = (response) => (response.headers.get('content-type') || '').includes('text/html');
+
+async function save(key, response) {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.put(key, response);
+}
+
+// Use the network, and the saved copy only when offline
+async function networkFirst(event, key, canSave) {
+    try {
+        const response = await fetch(event.request);
+        if (response.ok && !response.redirected && canSave(response)) {
+            event.waitUntil(save(key, response.clone()));
+        }
+        return response;
+    } catch (error) {
+        const saved = await caches.match(key);
+        if (saved) return saved;
+        throw error;
+    }
+}
+
+// Files in /assets/ have a new name whenever their content changes, so a saved copy is never out of date
+async function savedFirst(event) {
+    return (await caches.match(event.request)) ||
+        networkFirst(event, event.request, (response) => !isPage(response));
+}
+
 self.addEventListener('fetch', (event) => {
-    // Skip caching for WebSocket connections and API calls
-    const url = new URL(event.request.url);
-    if (event.request.url.startsWith('ws://') ||
-        event.request.url.startsWith('wss://') ||
+    const { request } = event;
+    const url = new URL(request.url);
+
+    // Leave API calls, uploads, other sites and addresses with a token to the browser
+    if (request.method !== 'GET' ||
+        url.origin !== self.location.origin ||
         url.pathname.startsWith('/api/') ||
         url.pathname.startsWith('/uploads/') ||
         url.searchParams.has('token')) {
         return;
     }
 
-    event.respondWith(
-        caches.match(event.request)
-        .then((response) => {
-            // Cache hit - return response
-            if (response) {
-                return response;
-            }
-
-            return fetch(event.request).then(
-                (response) => {
-                    // Check if valid response
-                    if (!response || response.status !== 200 || response.type !== 'basic') {
-                        return response;
-                    }
-
-                    // Clone the response
-                    const responseToCache = response.clone();
-
-                    caches.open(CACHE_NAME)
-                        .then((cache) => {
-                            cache.put(event.request, responseToCache);
-                        });
-
-                    return response;
-                }
-            );
-        })
-    );
+    if (request.mode === 'navigate') {
+        // The page names the current asset files, so it has to be fresh for a new version to show
+        event.respondWith(networkFirst(event, PAGE, isPage));
+    } else if (url.pathname.startsWith('/assets/')) {
+        event.respondWith(savedFirst(event));
+    } else {
+        event.respondWith(networkFirst(event, request, (response) => !isPage(response)));
+    }
 });
 
 // Activate event - clean up old caches

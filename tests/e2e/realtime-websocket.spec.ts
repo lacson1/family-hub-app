@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { navigateTo } from '../utils/auth-helpers';
 
 /**
  * Dedicated E2E tests for Real-time WebSocket functionality
@@ -222,7 +223,7 @@ test.describe('Real-time Shopping Updates', () => {
 
         // Add shopping item on page1
         await page1.click('[data-testid="nav-shopping"]').catch(() => {
-            page1.click('text=Shopping');
+            navigateTo(page1, 'Shopping');
         });
 
         await page1.waitForTimeout(500);
@@ -270,7 +271,7 @@ test.describe('Real-time Meal Updates', () => {
 
         // Add meal on page1
         await page1.click('[data-testid="nav-meals"]').catch(() => {
-            page1.click('text=Meals');
+            navigateTo(page1, 'Meals');
         });
 
         await page1.waitForTimeout(500);
@@ -403,7 +404,7 @@ test.describe('Message Notifications', () => {
 
         // Send message on page1
         await page1.click('[data-testid="nav-messages"]').catch(() => {
-            page1.click('text=Messages');
+            navigateTo(page1, 'Messages');
         });
 
         await page1.waitForTimeout(500);

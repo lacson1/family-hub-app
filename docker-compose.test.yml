@@ -31,6 +31,9 @@ services:
       PORT: 3002
       DATABASE_URL: postgresql://postgres:postgres_test@test-db:5432/familyhub_test
       NODE_ENV: test
+      JWT_SECRET: test-secret
+      JWT_REFRESH_SECRET: test-refresh-secret
+      RATE_LIMIT_PER_MINUTE: 100000
     ports:
       - "3002:3002"
     depends_on:

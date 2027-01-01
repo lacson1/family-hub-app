@@ -29,6 +29,7 @@ export async function resetDatabase() {
             'events',
             'tasks',
             'family_members',
+            'families',
             'users'
         ];
 
@@ -50,35 +51,17 @@ export async function resetDatabase() {
 }
 
 /**
- * Seed the database with test data
+ * Seed the test user's family with members
  */
-export async function seedDatabase() {
-    const client = await testPool.connect();
-    try {
-        // Seed family members
-        await client.query(`
-      INSERT INTO family_members (id, name, role, color, generation) VALUES
-      ('11111111-1111-1111-1111-111111111111', 'John Doe', 'Parent', '#3b82f6', 0),
-      ('22222222-2222-2222-2222-222222222222', 'Jane Doe', 'Parent', '#ec4899', 0),
-      ('33333333-3333-3333-3333-333333333333', 'Little Johnny', 'Child', '#10b981', 1)
-      ON CONFLICT DO NOTHING;
-    `);
-
-        // Seed some test users if auth table exists
-        await client.query(`
-      INSERT INTO users (id, email, password_hash, name) VALUES
-      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'testuser@example.com', '$2a$10$dummyhash', 'Test User')
-      ON CONFLICT DO NOTHING;
-    `).catch(() => {
-            // Ignore if users table doesn't exist
-        });
-
-    } catch (error) {
-        console.error('Error seeding database:', error);
-        throw error;
-    } finally {
-        client.release();
-    }
+export async function seedDatabase(familyId: string, userName: string) {
+    await testPool.query(
+        `INSERT INTO family_members (name, role, color, generation, family_id) VALUES
+        ($2, 'Parent', 'bg-indigo-500', 0, $1),
+        ('John Doe', 'Parent', 'bg-blue-500', 0, $1),
+        ('Jane Doe', 'Parent', 'bg-pink-500', 0, $1),
+        ('Little Johnny', 'Child', 'bg-green-500', 1, $1)`,
+        [familyId, userName]
+    );
 }
 
 /**

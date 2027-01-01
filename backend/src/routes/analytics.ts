@@ -88,7 +88,7 @@ router.get(
                 WHERE date >= $1 AND date <= $2 AND type = $3 AND family_id = $4
             `;
 
-            const params: any[] = [monthStart, monthEnd, type, req.familyId];
+            const params: unknown[] = [monthStart, monthEnd, type, req.familyId];
             if (user_id) {
                 params.push(user_id);
                 queryStr += ` AND added_by = $5`;

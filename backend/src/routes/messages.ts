@@ -45,7 +45,7 @@ router.get(
             const { user_id, conversation_with } = req.query;
 
             let queryStr = 'SELECT * FROM messages WHERE deleted = FALSE AND family_id = $1';
-            const params: any[] = [req.familyId];
+            const params: unknown[] = [req.familyId];
 
             if (user_id && conversation_with) {
                 // Get conversation between two users

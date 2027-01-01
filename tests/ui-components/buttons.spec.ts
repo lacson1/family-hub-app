@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login } from '../utils/auth-helpers';
+import { login, navigateTo } from '../utils/auth-helpers';
 
 test.describe('Buttons - UI Components', () => {
     test.beforeEach(async ({ page }) => {
@@ -9,7 +9,7 @@ test.describe('Buttons - UI Components', () => {
 
     test.describe('Navigation Buttons', () => {
         test('should navigate to Tasks page when Tasks button is clicked', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Verify URL or page content
@@ -17,42 +17,42 @@ test.describe('Buttons - UI Components', () => {
         });
 
         test('should navigate to Events page when Events button is clicked', async ({ page }) => {
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             expect(page.url()).toContain('events');
         });
 
         test('should navigate to Shopping page when Shopping button is clicked', async ({ page }) => {
-            await page.click('text=Shopping');
+            await navigateTo(page, 'Shopping');
             await page.waitForLoadState('networkidle');
 
             expect(page.url()).toContain('shopping');
         });
 
         test('should navigate to Meals page when Meals button is clicked', async ({ page }) => {
-            await page.click('text=Meals');
+            await navigateTo(page, 'Meals');
             await page.waitForLoadState('networkidle');
 
             expect(page.url()).toContain('meals');
         });
 
         test('should navigate to Money page when Money button is clicked', async ({ page }) => {
-            await page.click('text=Money');
+            await navigateTo(page, 'Money');
             await page.waitForLoadState('networkidle');
 
             expect(page.url()).toContain('money');
         });
 
         test('should navigate to Contacts page when Contacts button is clicked', async ({ page }) => {
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             expect(page.url()).toContain('contacts');
         });
 
         test('should navigate to Family Tree when Family button is clicked', async ({ page }) => {
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
 
             expect(page.url()).toContain('family');
@@ -60,7 +60,7 @@ test.describe('Buttons - UI Components', () => {
 
         test('should highlight active navigation button', async ({ page }) => {
             // Click Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // The Tasks button should have active styling
@@ -75,7 +75,7 @@ test.describe('Buttons - UI Components', () => {
 
     test.describe('Action Buttons - Add/Create', () => {
         test('should open modal when Add Task button is clicked', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
@@ -84,13 +84,13 @@ test.describe('Buttons - UI Components', () => {
                 await page.waitForTimeout(500);
 
                 // Modal should be visible
-                const modal = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
                 await expect(modal).toBeVisible();
             }
         });
 
         test('should open modal when Add Event button is clicked', async ({ page }) => {
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Event/i }).first();
@@ -98,13 +98,13 @@ test.describe('Buttons - UI Components', () => {
                 await addButton.click();
                 await page.waitForTimeout(500);
 
-                const modal = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
                 await expect(modal).toBeVisible();
             }
         });
 
         test('should open modal when Add Contact button is clicked', async ({ page }) => {
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Contact/i }).first();
@@ -112,13 +112,13 @@ test.describe('Buttons - UI Components', () => {
                 await addButton.click();
                 await page.waitForTimeout(500);
 
-                const modal = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
                 await expect(modal).toBeVisible();
             }
         });
 
         test('should open modal when Add Meal button is clicked', async ({ page }) => {
-            await page.click('text=Meals');
+            await navigateTo(page, 'Meals');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Meal/i }).first();
@@ -126,7 +126,7 @@ test.describe('Buttons - UI Components', () => {
                 await addButton.click();
                 await page.waitForTimeout(500);
 
-                const modal = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
                 await expect(modal).toBeVisible();
             }
         });
@@ -134,7 +134,7 @@ test.describe('Buttons - UI Components', () => {
 
     test.describe('Action Buttons - Edit', () => {
         test('should show edit button on hover or in item actions', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -146,7 +146,7 @@ test.describe('Buttons - UI Components', () => {
         });
 
         test('should open edit modal when edit button is clicked', async ({ page }) => {
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -166,7 +166,7 @@ test.describe('Buttons - UI Components', () => {
 
     test.describe('Action Buttons - Delete', () => {
         test('should show delete button in item actions', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -178,7 +178,7 @@ test.describe('Buttons - UI Components', () => {
         });
 
         test('should show confirmation dialog when delete button is clicked', async ({ page }) => {
-            await page.click('text=Shopping');
+            await navigateTo(page, 'Shopping');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -188,7 +188,7 @@ test.describe('Buttons - UI Components', () => {
                 await page.waitForTimeout(500);
 
                 // Confirmation dialog should appear
-                const confirmDialog = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                const confirmDialog = page.locator('.fixed.inset-0.bg-black\\/25');
                 if (await confirmDialog.count() > 0) {
                     await expect(confirmDialog).toBeVisible();
                 }
@@ -198,7 +198,7 @@ test.describe('Buttons - UI Components', () => {
 
     test.describe('Form Buttons - Submit and Cancel', () => {
         test('should have Submit button in add task form', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
@@ -213,7 +213,7 @@ test.describe('Buttons - UI Components', () => {
         });
 
         test('should have Cancel button in forms', async ({ page }) => {
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Event/i }).first();
@@ -228,7 +228,7 @@ test.describe('Buttons - UI Components', () => {
         });
 
         test('should close form when Cancel button is clicked', async ({ page }) => {
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Contact/i }).first();
@@ -242,7 +242,7 @@ test.describe('Buttons - UI Components', () => {
                 await page.waitForTimeout(500);
 
                 // Modal should be closed
-                const modal = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
                 await expect(modal).not.toBeVisible();
             }
         });
@@ -292,7 +292,7 @@ test.describe('Buttons - UI Components', () => {
 
     test.describe('Icon Buttons', () => {
         test('should have close button (X icon) in modals', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
@@ -307,7 +307,7 @@ test.describe('Buttons - UI Components', () => {
         });
 
         test('should close modal when X icon button is clicked', async ({ page }) => {
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Event/i }).first();
@@ -321,7 +321,7 @@ test.describe('Buttons - UI Components', () => {
                 await page.waitForTimeout(300);
 
                 // Modal should be closed
-                const modal = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
                 await expect(modal).not.toBeVisible();
             }
         });
@@ -355,7 +355,7 @@ test.describe('Buttons - UI Components', () => {
         });
 
         test('should show hover effect on action buttons', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
@@ -398,7 +398,7 @@ test.describe('Buttons - UI Components', () => {
         });
 
         test('should activate button with Space key', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
@@ -410,7 +410,7 @@ test.describe('Buttons - UI Components', () => {
                 await page.waitForTimeout(500);
 
                 // Modal should open
-                const modal = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
                 await expect(modal).toBeVisible();
             }
         });
@@ -432,7 +432,7 @@ test.describe('Buttons - UI Components', () => {
         });
 
         test('should have shadow effect on primary buttons', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
@@ -446,7 +446,7 @@ test.describe('Buttons - UI Components', () => {
 
     test.describe('Button Groups', () => {
         test('should show button group in forms (Cancel and Submit)', async ({ page }) => {
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Event/i }).first();
@@ -464,7 +464,7 @@ test.describe('Buttons - UI Components', () => {
         });
 
         test('should show button group in confirm dialogs', async ({ page }) => {
-            await page.click('text=Shopping');
+            await navigateTo(page, 'Shopping');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -523,7 +523,7 @@ test.describe('Buttons - UI Components', () => {
 
     test.describe('Button Loading States', () => {
         test('should show loading state during form submission', async ({ page }) => {
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Contact/i }).first();
@@ -549,7 +549,7 @@ test.describe('Buttons - UI Components', () => {
 
     test.describe('Button Accessibility', () => {
         test('should have aria-label on icon-only buttons', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();

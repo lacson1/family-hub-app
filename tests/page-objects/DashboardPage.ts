@@ -1,51 +1,11 @@
 import { Page, expect } from '@playwright/test';
+import { logout, navigateTo } from '../utils/auth-helpers';
 
 export class DashboardPage {
     constructor(private page: Page) { }
 
-    // Navigation buttons
-    get tasksButton() {
-        return this.page.getByRole('button', { name: /tasks/i }).first();
-    }
-
-    get calendarButton() {
-        return this.page.getByRole('button', { name: /calendar/i }).first();
-    }
-
-    get familyTreeButton() {
-        return this.page.getByRole('button', { name: /family/i }).first();
-    }
-
-    get shoppingButton() {
-        return this.page.getByRole('button', { name: /shopping/i }).first();
-    }
-
-    get mealsButton() {
-        return this.page.getByRole('button', { name: /meals/i }).first();
-    }
-
-    get moneyButton() {
-        return this.page.getByRole('button', { name: /money|budget|transaction/i }).first();
-    }
-
-    get contactsButton() {
-        return this.page.getByRole('button', { name: /contacts/i }).first();
-    }
-
-    get settingsButton() {
-        return this.page.getByRole('button', { name: /settings/i }).first();
-    }
-
-    get logoutButton() {
-        return this.page.getByRole('button', { name: /logout/i });
-    }
-
     get notificationsButton() {
-        return this.page.locator('[aria-label*="notification" i]');
-    }
-
-    get profileButton() {
-        return this.page.locator('[aria-label*="profile" i]');
+        return this.page.getByRole('button', { name: 'Open notifications' });
     }
 
     // Actions
@@ -55,33 +15,27 @@ export class DashboardPage {
     }
 
     async navigateToTasks() {
-        await this.tasksButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Tasks');
     }
 
     async navigateToCalendar() {
-        await this.calendarButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Calendar');
     }
 
     async navigateToFamilyTree() {
-        await this.familyTreeButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Family');
     }
 
     async navigateToShopping() {
-        await this.shoppingButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Shopping');
     }
 
     async navigateToMeals() {
-        await this.mealsButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Meals');
     }
 
     async navigateToMoney() {
-        await this.moneyButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Money');
     }
 
     async navigateToHome() {
@@ -90,13 +44,11 @@ export class DashboardPage {
     }
 
     async navigateToContacts() {
-        await this.contactsButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Contacts');
     }
 
     async navigateToSettings() {
-        await this.settingsButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Settings');
     }
 
     async openNotifications() {
@@ -104,13 +56,12 @@ export class DashboardPage {
     }
 
     async logout() {
-        await this.logoutButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await logout(this.page);
     }
 
     // Assertions
     async expectDashboardLoaded() {
-        await expect(this.logoutButton).toBeVisible({ timeout: 10000 });
+        await expect(this.page.getByTestId('family-switcher')).toBeVisible({ timeout: 10000 });
     }
 
     async expectOnTasksView() {

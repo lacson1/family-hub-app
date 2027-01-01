@@ -101,7 +101,6 @@ const checkEventReminders = async (): Promise<void> => {
     try {
         const now = new Date();
         const thirtyMinutesFromNow = new Date(now.getTime() + 30 * 60 * 1000);
-        const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
 
         // Events starting in 30 minutes
         const events30Min = await pool.query(
@@ -156,7 +155,6 @@ const checkEventReminders = async (): Promise<void> => {
 const checkMealReminders = async (): Promise<void> => {
     try {
         const now = new Date();
-        const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
 
         // Meals scheduled for 1 hour from now
         const meals = await pool.query(

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login } from '../utils/auth-helpers';
+import { login, navigateTo } from '../utils/auth-helpers';
 import { faker } from '@faker-js/faker';
 
 test.describe('Form Fields - UI Components', () => {
@@ -11,7 +11,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Text Input Fields', () => {
         test('should type into text input field', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open add contact form
@@ -32,7 +32,7 @@ test.describe('Form Fields - UI Components', () => {
 
         test('should clear text input field', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open add task form
@@ -55,7 +55,7 @@ test.describe('Form Fields - UI Components', () => {
 
         test('should show placeholder text in empty fields', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open add event form
@@ -75,7 +75,7 @@ test.describe('Form Fields - UI Components', () => {
 
         test('should handle text input focus states', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -97,7 +97,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Email Input Fields', () => {
         test('should accept valid email format', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open add contact form
@@ -118,7 +118,7 @@ test.describe('Form Fields - UI Components', () => {
 
         test('should show email field in contact form', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Contact/i }).first();
@@ -138,7 +138,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Phone Input Fields', () => {
         test('should accept phone number input', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open add contact form
@@ -160,7 +160,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Date Input Fields', () => {
         test('should select date from date picker', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open add task form
@@ -180,7 +180,7 @@ test.describe('Form Fields - UI Components', () => {
 
         test('should display date picker on event form', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open add event form
@@ -199,7 +199,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Time Input Fields', () => {
         test('should select time from time picker', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open add event form
@@ -221,7 +221,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Select Dropdown Fields', () => {
         test('should open and select from dropdown', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open add task form
@@ -241,7 +241,7 @@ test.describe('Form Fields - UI Components', () => {
 
         test('should show all dropdown options', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open add event form
@@ -262,7 +262,7 @@ test.describe('Form Fields - UI Components', () => {
 
         test('should change dropdown value', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open add contact form
@@ -291,7 +291,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Textarea Fields', () => {
         test('should type multi-line text in textarea', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open add event form
@@ -312,7 +312,7 @@ test.describe('Form Fields - UI Components', () => {
 
         test('should handle textarea resize', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open add event form
@@ -337,7 +337,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Number Input Fields', () => {
         test('should accept numeric input in number fields', async ({ page }) => {
             // Navigate to Money
-            await page.click('text=Money');
+            await navigateTo(page, 'Money');
             await page.waitForLoadState('networkidle');
 
             // Look for add transaction button
@@ -357,7 +357,7 @@ test.describe('Form Fields - UI Components', () => {
 
         test('should handle decimal values', async ({ page }) => {
             // Navigate to Money
-            await page.click('text=Money');
+            await navigateTo(page, 'Money');
             await page.waitForLoadState('networkidle');
 
             // Look for any numeric input
@@ -378,7 +378,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('File Upload Fields', () => {
         test('should show file upload button in image picker', async ({ page }) => {
             // Navigate to Family Tree
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
 
             // Look for add family member button
@@ -399,7 +399,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Field Disabled States', () => {
         test('should not allow input in disabled fields', async ({ page }) => {
             // Navigate to any form page
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Check for any disabled fields in the page
@@ -414,7 +414,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Field Focus and Blur', () => {
         test('should handle field focus correctly', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -436,7 +436,7 @@ test.describe('Form Fields - UI Components', () => {
 
         test('should trigger blur event on field exit', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -459,7 +459,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Keyboard Navigation in Forms', () => {
         test('should navigate form fields with Tab key', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -481,7 +481,7 @@ test.describe('Form Fields - UI Components', () => {
 
         test('should navigate backwards with Shift+Tab', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -505,7 +505,7 @@ test.describe('Form Fields - UI Components', () => {
     test.describe('Field Value Persistence', () => {
         test('should maintain field values during form interaction', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open form

@@ -13,7 +13,7 @@ router.get('/', async (req: FamilyRequest, res: Response) => {
     try {
         const { start_date, end_date } = req.query;
         let query = 'SELECT * FROM transactions WHERE family_id = $1';
-        const params: any[] = [req.familyId];
+        const params: unknown[] = [req.familyId];
         let paramCount = 2;
 
         if (start_date && end_date) {

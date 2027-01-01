@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
+import { csrfHeader } from '../services/api'
 import { useAuth } from './AuthContext'
 
 interface Family {
@@ -66,6 +67,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...csrfHeader(),
           ...(activeFamily ? { 'x-family-id': activeFamily.id } : {}),
         },
         credentials: 'include',
@@ -94,6 +96,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...csrfHeader(),
           'x-family-id': familyId,
         },
         credentials: 'include',
@@ -123,6 +126,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...csrfHeader(),
           ...(activeFamily ? { 'x-family-id': activeFamily.id } : {}),
         },
         credentials: 'include',
@@ -148,6 +152,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...csrfHeader(),
         },
         credentials: 'include',
         body: JSON.stringify({ code }),

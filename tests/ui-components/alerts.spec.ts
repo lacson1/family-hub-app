@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login } from '../utils/auth-helpers';
+import { login, navigateTo } from '../utils/auth-helpers';
 
 test.describe('Alert Dialogs - UI Components', () => {
     test.beforeEach(async ({ page }) => {
@@ -10,7 +10,7 @@ test.describe('Alert Dialogs - UI Components', () => {
     test.describe('Native Alert Dialog', () => {
         test('should show alert for self-relationship validation in family tree', async ({ page }) => {
             // Navigate to Family Tree
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -69,7 +69,7 @@ test.describe('Alert Dialogs - UI Components', () => {
             });
 
             // Navigate to Family Tree to trigger self-relationship alert
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -97,7 +97,7 @@ test.describe('Alert Dialogs - UI Components', () => {
             });
 
             // Navigate to Family Tree
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -143,7 +143,7 @@ test.describe('Alert Dialogs - UI Components', () => {
             });
 
             // Trigger alert scenario
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -186,7 +186,7 @@ test.describe('Alert Dialogs - UI Components', () => {
             });
 
             // Navigate to Family Tree
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -237,7 +237,7 @@ test.describe('Alert Dialogs - UI Components', () => {
             });
 
             // Navigate to scenario that might trigger alert
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
 
             // Page should be interactive when no alert is present
@@ -277,7 +277,7 @@ test.describe('Alert Dialogs - UI Components', () => {
                     await page.waitForTimeout(500);
 
                     // Should use custom ConfirmDialog (not native alert)
-                    const customDialog = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                    const customDialog = page.locator('.fixed.inset-0.bg-black\\/25');
 
                     if (await customDialog.count() > 0) {
                         // Custom dialog is better UX than native alert
@@ -331,7 +331,7 @@ test.describe('Alert Dialogs - UI Components', () => {
             });
 
             // Trigger self-relationship alert
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -378,7 +378,7 @@ test.describe('Alert Dialogs - UI Components', () => {
             });
 
             // Trigger alert
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -425,7 +425,7 @@ test.describe('Alert Dialogs - UI Components', () => {
             });
 
             // Navigate and perform actions
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
 
             // Native alerts are modal and block until dismissed
@@ -439,15 +439,15 @@ test.describe('Alert Dialogs - UI Components', () => {
             });
 
             // Navigate to different pages
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(500);
 
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(500);
 
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
 
             // Should handle any alerts that appear

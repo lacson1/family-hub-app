@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { navigateTo } from './utils/auth-helpers';
 
 test.describe('Button Testing Suite - All Application Buttons', () => {
     test.beforeEach(async ({ page }) => {
@@ -282,7 +283,7 @@ test.describe('Button Testing Suite - All Application Buttons', () => {
         });
 
         test('should test task form buttons', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Look for add button
@@ -312,7 +313,7 @@ test.describe('Button Testing Suite - All Application Buttons', () => {
         });
 
         test('should test edit and delete buttons', async ({ page }) => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Look for edit buttons (usually icon buttons)

@@ -119,9 +119,9 @@ router.post(
             `, [result.rows[0].id]);
 
             res.status(201).json(fullResult.rows[0]);
-        } catch (error: any) {
+        } catch (error) {
             console.error('Error creating family relationship:', error);
-            if (error.code === '23505') { // Unique constraint violation
+            if ((error as { code?: string }).code === '23505') { // Unique constraint violation
                 res.status(400).json({ error: 'This relationship already exists' });
             } else {
                 res.status(500).json({ error: 'Failed to create family relationship' });

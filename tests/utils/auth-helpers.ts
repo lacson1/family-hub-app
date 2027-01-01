@@ -1,5 +1,5 @@
-import { Page } from '@playwright/test';
-import { apiRequest } from './api-helpers';
+import { expect, request, type Page } from '@playwright/test';
+import { API_BASE_URL, apiRequest } from './api-helpers';
 
 export interface TestUser {
     email: string;
@@ -19,19 +19,21 @@ export const DEFAULT_TEST_USER: TestUser = {
 export async function login(page: Page, user: TestUser = DEFAULT_TEST_USER) {
     await page.goto('/');
 
-    // Check if already logged in
-    const logoutButton = page.getByRole('button', { name: /logout/i });
-    if (await logoutButton.isVisible().catch(() => false)) {
-        return; // Already logged in
-    }
-
-    // Fill login form
     await page.getByPlaceholder(/email/i).fill(user.email);
     await page.getByPlaceholder(/password/i).fill(user.password);
-    await page.getByRole('button', { name: /sign in/i }).click();
+    await page.getByRole('button', { name: 'Sign In', exact: true }).click();
 
-    // Wait for successful login (dashboard or main content)
-    await page.waitForURL('**/*', { timeout: 5000 }).catch(() => { });
+    await expect(page.getByTestId('family-switcher')).toBeVisible({ timeout: 10000 });
+    await page.waitForLoadState('networkidle');
+}
+
+/**
+ * Open a page from the sidebar, by its label. On small screens the sidebar is behind the menu button.
+ */
+export async function navigateTo(page: Page, label: string) {
+    const menuButton = page.getByRole('button', { name: 'Open menu' });
+    if (await menuButton.isVisible()) await menuButton.click();
+    await page.locator('aside').getByRole('button', { name: label, exact: true }).click();
     await page.waitForLoadState('networkidle');
 }
 
@@ -62,19 +64,11 @@ export async function register(page: Page, user: TestUser) {
  * Logout via UI
  */
 export async function logout(page: Page) {
-    const logoutButton = page.getByRole('button', { name: /logout/i });
-    if (await logoutButton.isVisible()) {
-        await logoutButton.click();
-        await page.waitForLoadState('networkidle');
-    }
-}
-
-/**
- * Check if user is logged in
- */
-export async function isLoggedIn(page: Page): Promise<boolean> {
-    const logoutButton = page.getByRole('button', { name: /logout/i });
-    return await logoutButton.isVisible().catch(() => false);
+    const menuButton = page.getByRole('button', { name: 'Open menu' });
+    if (await menuButton.isVisible()) await menuButton.click();
+    await page.locator('aside').getByRole('button').last().click();
+    await page.getByRole('button', { name: 'Sign Out' }).click();
+    await page.getByRole('button', { name: 'Yes, Sign Out' }).click();
 }
 
 /**
@@ -93,22 +87,22 @@ export async function loginViaAPI(user: TestUser = DEFAULT_TEST_USER) {
 }
 
 /**
- * Create test user via API
+ * Create a user with a family via API. Returns the family.
  */
-export async function createTestUser(user: TestUser = DEFAULT_TEST_USER) {
+export async function createTestUser(user: TestUser = DEFAULT_TEST_USER): Promise<{ id: string }> {
+    const api = await request.newContext();
     try {
-        const response = await apiRequest('/auth/register', {
-            method: 'POST',
-            data: {
-                name: user.name,
-                email: user.email,
-                password: user.password,
-            },
+        const registered = await api.post(`${API_BASE_URL}/auth/register`, { data: { ...user } });
+        if (!registered.ok()) throw new Error(`Could not create the test user: ${await registered.text()}`);
+
+        const { cookies } = await api.storageState();
+        const family = await api.post(`${API_BASE_URL}/families`, {
+            headers: { 'X-CSRF-Token': cookies.find(c => c.name === 'csrfToken')?.value || '' },
+            data: { name: 'Test Family' },
         });
-        return response;
-    } catch (error) {
-        // User might already exist, ignore error
-        console.log('User might already exist:', error);
+        if (!family.ok()) throw new Error(`Could not create the test family: ${await family.text()}`);
+        return await family.json();
+    } finally {
+        await api.dispose();
     }
 }
-

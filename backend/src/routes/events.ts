@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import pool from '../database/db';
 import multer from 'multer';
@@ -45,7 +45,7 @@ router.get('/', requireAuth, requireFamily, async (req: FamilyRequest, res: Resp
     const { created_by, start_date, end_date } = req.query;
 
     let query = 'SELECT * FROM events WHERE family_id = $1';
-    const values: any[] = [req.familyId];
+    const values: unknown[] = [req.familyId];
     let paramCount = 1;
 
     if (created_by && typeof created_by === 'string') {

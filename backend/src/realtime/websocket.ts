@@ -10,9 +10,14 @@ type AuthenticatedWebSocket = WebSocket & {
   isAlive?: boolean;
 };
 
+// A database row that belongs to a family
+interface FamilyRecord {
+  family_id?: string | null;
+}
+
 interface WebSocketMessage {
   type: string;
-  payload?: any;
+  payload?: unknown;
   userId?: string;
   userName?: string;
 }
@@ -163,7 +168,7 @@ class WebSocketManager {
   }
 
   // Broadcast specific event types
-  broadcastTaskUpdate(task: any, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
+  broadcastTaskUpdate(task: FamilyRecord, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
     const message: WebSocketMessage = {
       type: 'task_update',
       payload: { task, action },
@@ -173,7 +178,7 @@ class WebSocketManager {
     return this.broadcastToFamily(task.family_id, message, userId);
   }
 
-  broadcastEventUpdate(event: any, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
+  broadcastEventUpdate(event: FamilyRecord, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
     const message: WebSocketMessage = {
       type: 'event_update',
       payload: { event, action },
@@ -183,7 +188,7 @@ class WebSocketManager {
     return this.broadcastToFamily(event.family_id, message, userId);
   }
 
-  broadcastShoppingUpdate(item: any, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
+  broadcastShoppingUpdate(item: FamilyRecord, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
     const message: WebSocketMessage = {
       type: 'shopping_update',
       payload: { item, action },
@@ -193,7 +198,7 @@ class WebSocketManager {
     return this.broadcastToFamily(item.family_id, message, userId);
   }
 
-  broadcastMealUpdate(meal: any, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
+  broadcastMealUpdate(meal: FamilyRecord, action: 'created' | 'updated' | 'deleted', userId?: string): Promise<void> {
     const message: WebSocketMessage = {
       type: 'meal_update',
       payload: { meal, action },
@@ -203,14 +208,14 @@ class WebSocketManager {
     return this.broadcastToFamily(meal.family_id, message, userId);
   }
 
-  broadcastMessageNotification(message: any, recipientId: string): void {
+  broadcastMessageNotification(message: unknown, recipientId: string): void {
     this.broadcastToUser(recipientId, {
       type: 'new_message',
       payload: { message }
     });
   }
 
-  broadcastActivityLog(activity: any): Promise<void> {
+  broadcastActivityLog(activity: FamilyRecord): Promise<void> {
     return this.broadcastToFamily(activity.family_id, {
       type: 'activity_log',
       payload: { activity }

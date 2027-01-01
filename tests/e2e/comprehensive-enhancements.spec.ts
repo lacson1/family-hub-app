@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { navigateTo } from '../utils/auth-helpers';
 
 /**
  * E2E Tests for Comprehensive Enhancements
@@ -147,7 +148,7 @@ test.describe('Photo Upload', () => {
 
         // Navigate to meals
         await page.click('[data-testid="nav-meals"]').catch(async () => {
-            await page.click('text=Meals');
+            await navigateTo(page, 'Meals');
         });
 
         // Open add meal form
@@ -221,7 +222,7 @@ test.describe('Analytics Dashboards', () => {
 
         // Navigate to money section
         await page.click('[data-testid="nav-money"]').catch(async () => {
-            await page.click('text=Money');
+            await navigateTo(page, 'Money');
         });
 
         await page.waitForTimeout(1000);
@@ -420,7 +421,7 @@ test.describe('Swipe Gestures (Mobile)', () => {
 
         // Navigate to tasks
         await page.click('[data-testid="nav-tasks"]').catch(async () => {
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
         });
 
         await page.waitForTimeout(1000);
@@ -494,7 +495,7 @@ test.describe('Integration: Complete User Flow', () => {
 
         // Step 2: Navigate to dashboard
         await page.click('[data-testid="nav-dashboard"]').catch(async () => {
-            await page.click('text=Dashboard');
+            await navigateTo(page, 'Dashboard');
         });
 
         await page.waitForTimeout(1000);
@@ -576,7 +577,7 @@ test.describe('Performance', () => {
     test('analytics should render without blocking UI', async ({ page }) => {
         await page.goto('/');
         await page.click('[data-testid="nav-money"]').catch(async () => {
-            await page.click('text=Money');
+            await navigateTo(page, 'Money');
         });
 
         // Page should be interactive even if charts are loading

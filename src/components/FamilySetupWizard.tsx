@@ -7,13 +7,14 @@ interface FamilySetupWizardProps {
 }
 
 export function FamilySetupWizard({ onComplete }: FamilySetupWizardProps) {
-  const { createFamily, inviteToFamily } = useFamily()
+  const { createFamily, inviteToFamily, acceptInvite } = useFamily()
   const [step, setStep] = useState<'create' | 'invite' | 'complete'>('create')
   const [familyName, setFamilyName] = useState('')
   const [inviteEmail, setInviteEmail] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [inviteCode, setInviteCode] = useState('')
+  const [joinCode, setJoinCode] = useState('')
 
   const handleCreateFamily = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -29,6 +30,20 @@ export function FamilySetupWizard({ onComplete }: FamilySetupWizardProps) {
       setError(result.error || 'Failed to create family')
     }
     setIsLoading(false)
+  }
+
+  const handleAcceptInvite = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsLoading(true)
+    setError('')
+
+    const result = await acceptInvite(joinCode.trim())
+    if (result.success) {
+      onComplete()
+    } else {
+      setError(result.error || 'Failed to accept invite')
+      setIsLoading(false)
+    }
   }
 
   const handleSendInvite = async (e: React.FormEvent) => {
@@ -145,6 +160,35 @@ export function FamilySetupWizard({ onComplete }: FamilySetupWizardProps) {
                   </>
                 )}
               </button>
+            </form>
+          )}
+
+          {step === 'create' && (
+            <form onSubmit={handleAcceptInvite} className="mt-6 pt-6 border-t border-gray-200">
+              <label htmlFor="joinCode" className="block text-sm font-semibold text-gray-800 mb-2">
+                Been invited to a family? Enter your invite code
+              </label>
+              <div className="flex space-x-3">
+                <input
+                  id="joinCode"
+                  type="text"
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value)}
+                  placeholder="Invite code"
+                  className="flex-1 min-w-0 px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all"
+                  disabled={isLoading}
+                  required
+                  data-testid="invite-code"
+                />
+                <button
+                  type="submit"
+                  disabled={isLoading || !joinCode.trim()}
+                  className="px-4 py-3 border-2 border-gray-200 text-gray-700 rounded-xl font-medium hover:border-gray-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  data-testid="accept-invite-button"
+                >
+                  Accept Invite
+                </button>
+              </div>
             </form>
           )}
 

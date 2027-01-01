@@ -119,7 +119,6 @@ const request = async (endpoint: string, options: RequestInit = {}) => {
     const baseUrl = endpoint.startsWith('/uploads/') ? API_BASE_URL.replace(/\/api\/?$/, '') : API_BASE_URL;
     // Cookies are read on each attempt because refreshing the session rotates the CSRF token
     const send = () => {
-        const csrfToken = isUnsafe ? getCookie('csrfToken') : undefined;
         const activeFamilyId = getCookie('activeFamilyId');
         return fetch(`${baseUrl}${endpoint}`, {
             credentials: 'include',
@@ -127,7 +126,7 @@ const request = async (endpoint: string, options: RequestInit = {}) => {
             headers: {
                 // For FormData the browser sets the multipart content type itself
                 ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-                ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+                ...(isUnsafe ? csrfHeader() : {}),
                 ...(activeFamilyId ? { 'X-Family-Id': activeFamilyId } : {}),
                 ...options.headers,
             },
@@ -139,7 +138,9 @@ const request = async (endpoint: string, options: RequestInit = {}) => {
         try {
             await fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
             response = await send();
-        } catch {}
+        } catch {
+            // The first response is reported below
+        }
     }
 
     if (!response.ok) {
@@ -177,11 +178,16 @@ export const uploadProfilePhoto = async (file: File): Promise<string> => {
 // Export for use in other services like dashboard and analytics
 export const apiClient = fetchAPI;
 
-// Helper: read cookie value (for CSRF token)
 function getCookie(name: string): string | undefined {
-    const match = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/[.$?*|{}()\[\]\\\/\+^]/g, '\\$&') + '=([^;]*)'));
-    return match ? decodeURIComponent(match[1]) : undefined;
+    const cookie = document.cookie.split('; ').find(c => c.startsWith(`${name}=`));
+    return cookie && decodeURIComponent(cookie.slice(name.length + 1));
 }
+
+// The header the backend requires on every request that changes something
+export const csrfHeader = (): Record<string, string> => {
+    const token = getCookie('csrfToken');
+    return token ? { 'X-CSRF-Token': token } : {};
+};
 
 // Tasks API
 export const tasksAPI = {

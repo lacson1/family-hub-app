@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login } from '../utils/auth-helpers';
+import { login, navigateTo } from '../utils/auth-helpers';
 import { faker } from '@faker-js/faker';
 
 test.describe('Form Validation - UI Components', () => {
@@ -11,7 +11,7 @@ test.describe('Form Validation - UI Components', () => {
     test.describe('Required Field Validation', () => {
         test('should show error for empty required name field in contact form', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open add contact form
@@ -33,7 +33,7 @@ test.describe('Form Validation - UI Components', () => {
 
         test('should show error for empty task title', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open add task form
@@ -55,7 +55,7 @@ test.describe('Form Validation - UI Components', () => {
 
         test('should show error for empty event title', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open add event form
@@ -77,7 +77,7 @@ test.describe('Form Validation - UI Components', () => {
 
         test('should require date field in task form', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open add task form
@@ -105,7 +105,7 @@ test.describe('Form Validation - UI Components', () => {
 
         test('should require date and time in event form', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open add event form
@@ -135,7 +135,7 @@ test.describe('Form Validation - UI Components', () => {
     test.describe('Email Format Validation', () => {
         test('should reject invalid email format', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open add contact form
@@ -170,7 +170,7 @@ test.describe('Form Validation - UI Components', () => {
 
         test('should accept valid email format', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open add contact form
@@ -205,7 +205,7 @@ test.describe('Form Validation - UI Components', () => {
     test.describe('Error Message Display', () => {
         test('should display error message near invalid field', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open add task form
@@ -229,7 +229,7 @@ test.describe('Form Validation - UI Components', () => {
 
         test('should show error icon with error message', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -254,7 +254,7 @@ test.describe('Form Validation - UI Components', () => {
 
         test('should clear error message when field becomes valid', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -285,7 +285,7 @@ test.describe('Form Validation - UI Components', () => {
     test.describe('Error State Styling', () => {
         test('should apply red border to invalid fields', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -307,7 +307,7 @@ test.describe('Form Validation - UI Components', () => {
 
         test('should apply error background color to invalid fields', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -329,7 +329,7 @@ test.describe('Form Validation - UI Components', () => {
 
         test('should remove error styling when field is corrected', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -365,7 +365,7 @@ test.describe('Form Validation - UI Components', () => {
     test.describe('Form Submission Blocking', () => {
         test('should prevent submission with invalid data', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -380,14 +380,14 @@ test.describe('Form Validation - UI Components', () => {
                 await page.waitForTimeout(500);
 
                 // Modal should still be open (submission blocked)
-                const modal = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                const modal = page.locator('.fixed.inset-0.bg-black\\/25');
                 await expect(modal).toBeVisible();
             }
         });
 
         test('should allow submission with valid data', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open form
@@ -413,7 +413,7 @@ test.describe('Form Validation - UI Components', () => {
     test.describe('Numeric Validation', () => {
         test('should validate numeric amount in transaction form', async ({ page }) => {
             // Navigate to Money
-            await page.click('text=Money');
+            await navigateTo(page, 'Money');
             await page.waitForLoadState('networkidle');
 
             // Look for add transaction button
@@ -434,7 +434,7 @@ test.describe('Form Validation - UI Components', () => {
 
         test('should handle negative numbers appropriately', async ({ page }) => {
             // Navigate to Money
-            await page.click('text=Money');
+            await navigateTo(page, 'Money');
             await page.waitForLoadState('networkidle');
 
             // Look for transaction form
@@ -462,7 +462,7 @@ test.describe('Form Validation - UI Components', () => {
     test.describe('Custom Validation Rules', () => {
         test('should prevent self-relationship in family tree', async ({ page }) => {
             // Navigate to Family Tree
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -499,7 +499,7 @@ test.describe('Form Validation - UI Components', () => {
         test('should validate field dependencies', async ({ page }) => {
             // Some forms may have fields that depend on others
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Event/i }).first();
@@ -531,7 +531,7 @@ test.describe('Form Validation - UI Components', () => {
     test.describe('Validation Timing', () => {
         test('should validate on form submission', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /^Add Task$|^\+$/ }).first();
@@ -552,7 +552,7 @@ test.describe('Form Validation - UI Components', () => {
 
         test('should validate on field blur', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Contact/i }).first();
@@ -578,7 +578,7 @@ test.describe('Form Validation - UI Components', () => {
     test.describe('Multiple Validation Errors', () => {
         test('should show all validation errors at once', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             const addButton = page.locator('button').filter({ hasText: /Add Event/i }).first();

@@ -137,7 +137,7 @@ export const logActivity = async (
     entityType: string,
     entityId: string | null,
     description: string,
-    metadata?: any
+    metadata?: unknown
 ): Promise<void> => {
     try {
         const result = await pool.query(

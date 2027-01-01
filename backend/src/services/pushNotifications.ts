@@ -36,7 +36,7 @@ export interface PushNotificationPayload {
     body: string;
     icon?: string;
     badge?: string;
-    data?: any;
+    data?: unknown;
     actions?: Array<{
         action: string;
         title: string;
@@ -112,11 +112,12 @@ export const sendPushToSubscription = async (
     try {
         await webpush.sendNotification(subscription, JSON.stringify(payload));
         return true;
-    } catch (error: any) {
+    } catch (error) {
         console.error('Error sending push notification:', error);
 
         // If subscription is no longer valid, remove it
-        if (error.statusCode === 410 || error.statusCode === 404) {
+        const { statusCode } = error as { statusCode?: number };
+        if (statusCode === 410 || statusCode === 404) {
             await removePushSubscription(subscription.endpoint);
         }
 

@@ -5,6 +5,7 @@ import http from 'http';
 import cookieParser from 'cookie-parser';
 import { requireAuth } from './middleware/auth';
 import { requireCsrf } from './middleware/csrf';
+import { apiLimiter, signInLimiter } from './middleware/rateLimit';
 import { initDatabase } from './database/init';
 import { wsManager } from './realtime/websocket';
 import { startReminderJobs } from './jobs/reminders';
@@ -38,6 +39,9 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 const allowedOrigins = process.env.CORS_ORIGIN?.split(',').map(o => o.trim()) || ['http://localhost:5173', 'https://family-hub-app-t7ea-8l1ssm5sk-lacs-projects-650efe27.vercel.app'];
 
+// Hosts put a proxy in front of the app, so the caller's address comes from the proxy's header
+app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? (process.env.NODE_ENV === 'production' ? 1 : 0)));
+
 // Middleware
 app.use(cookieParser());
 app.use(cors({
@@ -51,27 +55,31 @@ app.get('/api/health', (req: Request, res: Response) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+app.use(apiLimiter);
+app.use('/api/auth/login', signInLimiter);
+app.use(requireCsrf);
+
 // Routes
-app.use('/api/tasks', requireAuth, requireCsrf, tasksRouter);
-app.use('/api/events', requireAuth, requireCsrf, eventsRouter);
-app.use('/api/family-members', requireAuth, requireCsrf, familyMembersRouter);
-app.use('/api/shopping-items', requireAuth, requireCsrf, shoppingItemsRouter);
-app.use('/api/meals', requireAuth, requireCsrf, mealsRouter);
-app.use('/api/family-relationships', requireAuth, requireCsrf, familyRelationshipsRouter);
-app.use('/api/transactions', requireAuth, requireCsrf, transactionsRouter);
-app.use('/api/budgets', requireAuth, requireCsrf, budgetsRouter);
-app.use('/api/notifications', requireAuth, requireCsrf, notificationsRouter);
-app.use('/api/notifications-test', requireAuth, requireCsrf, notificationsTestRouter);
-app.use('/api/notification-preferences', requireAuth, requireCsrf, notificationPreferencesRouter);
-app.use('/api/contacts', requireAuth, requireCsrf, contactsRouter);
+app.use('/api/tasks', requireAuth, tasksRouter);
+app.use('/api/events', requireAuth, eventsRouter);
+app.use('/api/family-members', requireAuth, familyMembersRouter);
+app.use('/api/shopping-items', requireAuth, shoppingItemsRouter);
+app.use('/api/meals', requireAuth, mealsRouter);
+app.use('/api/family-relationships', requireAuth, familyRelationshipsRouter);
+app.use('/api/transactions', requireAuth, transactionsRouter);
+app.use('/api/budgets', requireAuth, budgetsRouter);
+app.use('/api/notifications', requireAuth, notificationsRouter);
+app.use('/api/notifications-test', requireAuth, notificationsTestRouter);
+app.use('/api/notification-preferences', requireAuth, notificationPreferencesRouter);
+app.use('/api/contacts', requireAuth, contactsRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/families', familiesRouter);
-app.use('/api/messages', requireAuth, requireCsrf, messagesRouter);
-app.use('/api/activity-log', requireAuth, requireCsrf, activityLogRouter);
-app.use('/api/dashboard', requireAuth, requireCsrf, dashboardRouter);
-app.use('/api/analytics', requireAuth, requireCsrf, analyticsRouter);
-app.use('/api/upload', requireAuth, requireCsrf, uploadRouter);
-app.use('/api/push', requireAuth, requireCsrf, pushRouter);
+app.use('/api/messages', requireAuth, messagesRouter);
+app.use('/api/activity-log', requireAuth, activityLogRouter);
+app.use('/api/dashboard', requireAuth, dashboardRouter);
+app.use('/api/analytics', requireAuth, analyticsRouter);
+app.use('/api/upload', requireAuth, uploadRouter);
+app.use('/api/push', requireAuth, pushRouter);
 
 // Serve uploaded files to members of the family they belong to
 app.get('/uploads/*', requireAuth, serveUpload);

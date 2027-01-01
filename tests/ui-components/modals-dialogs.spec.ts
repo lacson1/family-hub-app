@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login } from '../utils/auth-helpers';
+import { login, navigateTo } from '../utils/auth-helpers';
 
 test.describe('Modals and Dialogs - UI Components', () => {
     test.beforeEach(async ({ page }) => {
@@ -10,7 +10,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
     test.describe('Modal Component', () => {
         test('should open and close modal via close button', async ({ page }) => {
             // Navigate to Tasks page which uses modals
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Click "Add Task" button to open modal
@@ -19,7 +19,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
                 await addButton.click();
 
                 // Verify modal is open
-                const modal = page.locator('.fixed.inset-0.bg-black.bg-opacity-25').first();
+                const modal = page.locator('.fixed.inset-0.bg-black\\/25').first();
                 await expect(modal).toBeVisible();
 
                 // Verify modal has close button
@@ -36,7 +36,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
 
         test('should close modal via backdrop click', async ({ page }) => {
             // Navigate to Contacts page
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open add contact modal
@@ -45,7 +45,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
                 await addButton.click();
 
                 // Wait for modal to appear
-                const modal = page.locator('.fixed.inset-0.bg-black.bg-opacity-25').first();
+                const modal = page.locator('.fixed.inset-0.bg-black\\/25').first();
                 await expect(modal).toBeVisible();
 
                 // Click on backdrop (outside the modal content)
@@ -58,7 +58,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
 
         test('should close modal via ESC key', async ({ page }) => {
             // Navigate to Events page
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open add event modal
@@ -67,7 +67,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
                 await addButton.click();
 
                 // Verify modal is open
-                const modal = page.locator('.fixed.inset-0.bg-black.bg-opacity-25').first();
+                const modal = page.locator('.fixed.inset-0.bg-black\\/25').first();
                 await expect(modal).toBeVisible({ timeout: 5000 });
 
                 // Press ESC key
@@ -80,7 +80,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
 
         test('should display modal title correctly', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open modal
@@ -100,7 +100,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
 
         test('should maintain form data when modal is open', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open modal
@@ -124,7 +124,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
     test.describe('ConfirmDialog Component', () => {
         test('should show confirm dialog on delete action', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -137,7 +137,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
                 await page.waitForTimeout(500);
 
                 // Look for confirmation dialog
-                const confirmDialog = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                const confirmDialog = page.locator('.fixed.inset-0.bg-black\\/25');
                 if (await confirmDialog.count() > 0) {
                     await expect(confirmDialog).toBeVisible();
                 }
@@ -146,7 +146,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
 
         test('should have Cancel and Confirm buttons in dialog', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -172,7 +172,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
 
         test('should close dialog when Cancel is clicked', async ({ page }) => {
             // Navigate to Shopping
-            await page.click('text=Shopping');
+            await navigateTo(page, 'Shopping');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -190,7 +190,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
                     await page.waitForTimeout(300);
 
                     // Dialog should be closed
-                    const dialog = page.locator('.fixed.inset-0.bg-black.bg-opacity-25');
+                    const dialog = page.locator('.fixed.inset-0.bg-black\\/25');
                     await expect(dialog).not.toBeVisible();
                 }
             }
@@ -198,7 +198,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
 
         test('should show confirmation message in dialog', async ({ page }) => {
             // Try on Family Tree page
-            await page.click('text=Family');
+            await navigateTo(page, 'Family');
             await page.waitForLoadState('networkidle');
             await page.waitForTimeout(1000);
 
@@ -222,7 +222,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
     test.describe('Toast Notifications', () => {
         test('should display success toast after successful action', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Try to add a task
@@ -259,7 +259,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
 
         test('should display error toast on validation failure', async ({ page }) => {
             // Navigate to Contacts
-            await page.click('text=Contacts');
+            await navigateTo(page, 'Contacts');
             await page.waitForLoadState('networkidle');
 
             // Open add contact form
@@ -287,7 +287,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
         test('should allow toast to be manually closed', async ({ page }) => {
             // This test checks if toast has close button
             // We'll trigger an action that might show a toast
-            await page.click('text=Dashboard');
+            await navigateTo(page, 'Dashboard');
             await page.waitForLoadState('networkidle');
 
             // Check if any toast notifications are present with close buttons
@@ -317,7 +317,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
     test.describe('Modal Accessibility', () => {
         test('should have proper ARIA labels on modal elements', async ({ page }) => {
             // Navigate to Events
-            await page.click('text=Events');
+            await navigateTo(page, 'Calendar');
             await page.waitForLoadState('networkidle');
 
             // Open modal
@@ -336,7 +336,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
 
         test('should trap focus within modal', async ({ page }) => {
             // Navigate to Tasks
-            await page.click('text=Tasks');
+            await navigateTo(page, 'Tasks');
             await page.waitForLoadState('networkidle');
 
             // Open modal
@@ -360,7 +360,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
     test.describe('Modal Animations', () => {
         test('should have fade-in animation on modal open', async ({ page }) => {
             // Navigate to Meals
-            await page.click('text=Meals');
+            await navigateTo(page, 'Meals');
             await page.waitForLoadState('networkidle');
 
             // Open modal
@@ -378,7 +378,7 @@ test.describe('Modals and Dialogs - UI Components', () => {
 
         test('should have scale-in animation on modal content', async ({ page }) => {
             // Navigate to Money
-            await page.click('text=Money');
+            await navigateTo(page, 'Money');
             await page.waitForLoadState('networkidle');
 
             // Open add transaction modal if available

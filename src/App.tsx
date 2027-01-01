@@ -33,6 +33,7 @@ import { googleCalendarService } from './services/googleCalendar'
 import { useAuth } from './contexts/AuthContext'
 import { useFamily } from './contexts/FamilyContext'
 import { TypingIndicator } from './components/TypingIndicator'
+import { Avatar } from './components/Avatar'
 import { MessageAttachment } from './components/MessageAttachment'
 
 interface Task {
@@ -1104,9 +1105,7 @@ function App() {
   const handleSendMessage = async (messageData: {
     content: string
     recipientId: string
-    attachmentUrl?: string
-    attachmentType?: string
-    attachmentName?: string
+    attachment?: File
   }) => {
     if (!user) return
     const recipient = familyMembers.find(m => m.id === messageData.recipientId)
@@ -1115,13 +1114,12 @@ function App() {
     try {
       // Upload attachment if provided
       let attachmentData = {}
-      if (messageData.attachmentUrl && messageData.attachmentType && messageData.attachmentName) {
-        // Note: The attachment URL from the form is a blob URL, we need to get the file
-        // For now, we'll pass it through - in a full implementation, you'd upload the file first
+      if (messageData.attachment) {
+        const uploaded = await messagesAPI.uploadAttachment(messageData.attachment)
         attachmentData = {
-          attachment_url: messageData.attachmentUrl,
-          attachment_type: messageData.attachmentType,
-          attachment_name: messageData.attachmentName
+          attachment_url: uploaded.url,
+          attachment_type: uploaded.type,
+          attachment_name: uploaded.name
         }
       }
 
@@ -2469,8 +2467,14 @@ function App() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {familyMembers.map(member => (
             <div key={member.id} className="bg-white rounded-2xl p-6 shadow-medium border border-gray-100 text-center hover-lift group">
-              <div className={`w-16 h-16 ${member.color} rounded-2xl mx-auto mb-4 flex items-center justify-center text-white text-2xl font-bold shadow-medium`}>
-                {member.name[0]}
+              <div className="mb-4">
+                <Avatar
+                  name={member.name}
+                  color={member.color}
+                  avatarUrl={member.avatar_url}
+                  avatarPattern={member.avatar_pattern}
+                  size="lg"
+                />
               </div>
               <h3 className="font-bold text-gray-900 text-lg">{member.name}</h3>
               <p className="text-sm text-gray-500 mb-3 font-medium">{member.role}</p>

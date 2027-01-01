@@ -6,6 +6,7 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import { requireAuth } from '../middleware/auth';
 import { requireFamily, type FamilyRequest } from '../middleware/family';
+import { attachmentFilter } from '../middleware/attachmentFilter';
 import { recordUploads } from '../services/uploads';
 
 const router = Router();
@@ -26,16 +27,7 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
-  fileFilter: (req, file, cb) => {
-    const allowedTypes = /jpeg|jpg|png|gif|pdf|doc|docx|txt/;
-    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = allowedTypes.test(file.mimetype);
-    if (extname && mimetype) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only image and document files are allowed'));
-    }
-  }
+  fileFilter: attachmentFilter
 });
 
 // Get all events with attendees and attachments

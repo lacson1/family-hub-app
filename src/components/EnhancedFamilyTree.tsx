@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Trash2, Users, Heart, Baby, UserPlus, Search, Filter, Download, Eye, Grid3x3, List, GitBranch } from 'lucide-react';
 import { Avatar } from './Avatar';
 
@@ -57,11 +57,11 @@ export function EnhancedFamilyTree({
     const [filterRole, setFilterRole] = useState<string>('all');
     const [viewMode, setViewMode] = useState<'tree' | 'grid' | 'list' | 'generation'>('tree');
 
-    const filteredMembers = members.filter(member => {
+    const filteredMembers = useMemo(() => members.filter(member => {
         const matchesSearch = member.name.toLowerCase().includes(searchTerm.toLowerCase());
         const matchesRole = filterRole === 'all' || member.role === filterRole;
         return matchesSearch && matchesRole;
-    });
+    }), [members, searchTerm, filterRole]);
 
     const roles = Array.from(new Set(members.map(m => m.role)));
 

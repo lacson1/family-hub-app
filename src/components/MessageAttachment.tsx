@@ -1,5 +1,7 @@
 import React, { useState } from 'react'
 import { FileText, Download, X } from 'lucide-react'
+import { useFileUrl } from '../hooks/useFileUrl'
+import { downloadFile } from '../services/api'
 
 interface MessageAttachmentProps {
     url: string
@@ -17,26 +19,31 @@ export const MessageAttachment: React.FC<MessageAttachmentProps> = ({
     onRemove
 }) => {
     const [showLightbox, setShowLightbox] = useState(false)
+    const [downloadError, setDownloadError] = useState(false)
+    const [imageError, setImageError] = useState(false)
     const isImage = type.startsWith('image/')
+    const imageUrl = useFileUrl(isImage ? url : undefined)
 
-    const handleDownload = () => {
-        const link = document.createElement('a')
-        link.href = url
-        link.download = name
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
+    const handleDownload = async () => {
+        try {
+            await downloadFile(url, name)
+            setDownloadError(false)
+        } catch (error) {
+            console.error('Error downloading attachment:', error)
+            setDownloadError(true)
+        }
     }
 
-    if (isImage) {
+    if (isImage && imageUrl && !imageError) {
         return (
             <>
                 <div className="relative group">
                     <img
-                        src={url}
+                        src={imageUrl}
                         alt={name}
                         className="max-w-xs max-h-64 rounded-lg cursor-pointer hover:opacity-90 transition-opacity"
                         onClick={() => !isPreview && setShowLightbox(true)}
+                        onError={() => setImageError(true)}
                     />
                     {isPreview && onRemove && (
                         <button
@@ -72,7 +79,7 @@ export const MessageAttachment: React.FC<MessageAttachmentProps> = ({
                             <X className="w-6 h-6" />
                         </button>
                         <img
-                            src={url}
+                            src={imageUrl}
                             alt={name}
                             className="max-w-full max-h-full object-contain"
                             onClick={(e) => e.stopPropagation()}
@@ -100,7 +107,7 @@ export const MessageAttachment: React.FC<MessageAttachmentProps> = ({
             </div>
             <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-gray-900 truncate">{name}</p>
-                <p className="text-xs text-gray-500">Document</p>
+                <p className="text-xs text-gray-500">{downloadError ? 'File unavailable' : isImage ? 'Image' : 'Document'}</p>
             </div>
             {isPreview && onRemove ? (
                 <button

@@ -115,11 +115,13 @@ interface Meal {
 // Generic fetch wrapper
 const request = async (endpoint: string, options: RequestInit = {}) => {
     const isUnsafe = ['POST', 'PUT', 'PATCH', 'DELETE'].includes((options.method || 'GET').toUpperCase());
+    // Uploaded files are served next to the API rather than under it
+    const baseUrl = endpoint.startsWith('/uploads/') ? API_BASE_URL.replace(/\/api\/?$/, '') : API_BASE_URL;
     // Cookies are read on each attempt because refreshing the session rotates the CSRF token
     const send = () => {
         const csrfToken = isUnsafe ? getCookie('csrfToken') : undefined;
         const activeFamilyId = getCookie('activeFamilyId');
-        return fetch(`${API_BASE_URL}${endpoint}`, {
+        return fetch(`${baseUrl}${endpoint}`, {
             credentials: 'include',
             ...options,
             headers: {
@@ -149,6 +151,28 @@ const request = async (endpoint: string, options: RequestInit = {}) => {
 };
 
 const fetchAPI = async (endpoint: string, options: RequestInit = {}) => (await request(endpoint, options)).json();
+
+// Uploaded files are private, so they are fetched with the session instead of being linked to
+export const fetchFile = async (url: string) =>
+    (await request(url.split('/').map(encodeURIComponent).join('/'))).blob();
+
+const saveBlob = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(url);
+};
+
+export const downloadFile = async (url: string, name: string) => saveBlob(await fetchFile(url), name);
+
+export const uploadProfilePhoto = async (file: File): Promise<string> => {
+    const formData = new FormData();
+    formData.append('profile-photo', file);
+    const { files } = await fetchAPI('/upload/profile-photo', { method: 'POST', body: formData });
+    return files.medium;
+};
 
 // Export for use in other services like dashboard and analytics
 export const apiClient = fetchAPI;
@@ -208,17 +232,7 @@ export const eventsAPI = {
         formData.append('file', file);
         formData.append('uploaded_by', uploadedBy);
 
-        const response = await fetch(`${API_BASE_URL}/events/${eventId}/attachments`, {
-            method: 'POST',
-            body: formData,
-        });
-
-        if (!response.ok) {
-            const error = await response.json().catch(() => ({ error: 'Failed to upload attachment' }));
-            throw new Error(error.error || 'Failed to upload attachment');
-        }
-
-        return response.json();
+        return fetchAPI(`/events/${eventId}/attachments`, { method: 'POST', body: formData });
     },
     deleteAttachment: (eventId: string, attachmentId: string) =>
         fetchAPI(`/events/${eventId}/attachments/${attachmentId}`, { method: 'DELETE' }),
@@ -365,12 +379,7 @@ export const transactionsAPI = {
         if (endDate) params.append('end_date', endDate);
         // Fetched rather than navigated to, so the active family is sent along
         const response = await request(`/transactions/export/csv${params.toString() ? '?' + params.toString() : ''}`);
-        const url = URL.createObjectURL(await response.blob());
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'transactions.csv';
-        link.click();
-        URL.revokeObjectURL(url);
+        saveBlob(await response.blob(), 'transactions.csv');
     },
     getSummary: (startDate?: string, endDate?: string) => {
         const params = new URLSearchParams();

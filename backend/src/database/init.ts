@@ -346,7 +346,7 @@ export const initDatabase = async () => {
         read BOOLEAN DEFAULT FALSE,
         read_at TIMESTAMP,
         attachment_url VARCHAR(500),
-        attachment_type VARCHAR(50),
+        attachment_type VARCHAR(255),
         attachment_name VARCHAR(255),
         edited BOOLEAN DEFAULT FALSE,
         edited_at TIMESTAMP,
@@ -356,6 +356,9 @@ export const initDatabase = async () => {
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    // The type used to be too short for Word documents
+    await client.query('ALTER TABLE messages ALTER COLUMN attachment_type TYPE VARCHAR(255)');
 
     // Create device_tokens table for push notifications
     await client.query(`

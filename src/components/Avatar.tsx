@@ -1,5 +1,6 @@
 import { Camera, User } from 'lucide-react';
 import { useState } from 'react';
+import { useFileUrl } from '../hooks/useFileUrl';
 
 interface AvatarProps {
     name: string;
@@ -8,7 +9,8 @@ interface AvatarProps {
     avatarPattern?: string;
     size?: 'sm' | 'md' | 'lg' | 'xl';
     editable?: boolean;
-    onAvatarChange?: (url: string) => void;
+    /** Gets a local preview URL and the chosen file, or an empty URL when the photo is removed */
+    onAvatarChange?: (url: string, file?: File) => void;
     onPatternChange?: (pattern: string) => void;
 }
 
@@ -23,6 +25,7 @@ export function Avatar({
     onPatternChange,
 }: AvatarProps) {
     const [showPatternSelector, setShowPatternSelector] = useState(false);
+    const imageUrl = useFileUrl(avatarUrl);
     const [imageError, setImageError] = useState(false);
 
     const sizeClasses = {
@@ -48,10 +51,7 @@ export function Avatar({
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file && onAvatarChange) {
-            // In a real app, you'd upload to a server and get back a URL
-            // For now, we'll use a local object URL
-            const url = URL.createObjectURL(file);
-            onAvatarChange(url);
+            onAvatarChange(URL.createObjectURL(file), file);
             setImageError(false);
         }
     };
@@ -64,12 +64,12 @@ export function Avatar({
     };
 
     // If we have an avatar URL and it hasn't errored, show the image
-    if (avatarUrl && !imageError) {
+    if (imageUrl && !imageError) {
         return (
             <div className="relative group inline-block">
                 <div className={`${sizeClasses[size]} rounded-xl overflow-hidden shadow-medium relative`}>
                     <img
-                        src={avatarUrl}
+                        src={imageUrl}
                         alt={name}
                         className="w-full h-full object-cover"
                         onError={() => setImageError(true)}
@@ -82,13 +82,14 @@ export function Avatar({
                                 <Camera className="w-4 h-4 text-gray-700" />
                                 <input
                                     type="file"
-                                    accept="image/*"
+                                    accept="image/jpeg,image/png,image/gif,image/webp"
                                     onChange={handleFileChange}
                                     className="hidden"
                                     aria-label="Upload new photo"
                                 />
                             </label>
                             <button
+                                type="button"
                                 onClick={handleRemoveAvatar}
                                 className="p-2 bg-white rounded-lg hover:bg-red-50 transition-all"
                                 title="Remove photo"
@@ -151,6 +152,7 @@ export function Avatar({
                             {patterns.map((pattern) => (
                                 <button
                                     key={pattern.id}
+                                    type="button"
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         onPatternChange?.(pattern.id);
@@ -171,7 +173,7 @@ export function Avatar({
                                 <span>Upload Photo</span>
                                 <input
                                     type="file"
-                                    accept="image/*"
+                                    accept="image/jpeg,image/png,image/gif,image/webp"
                                     onChange={(e) => {
                                         handleFileChange(e);
                                         setShowPatternSelector(false);

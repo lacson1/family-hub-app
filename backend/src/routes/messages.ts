@@ -3,7 +3,8 @@ import { body, validationResult, query } from 'express-validator';
 import pool from '../database/db';
 import { requireFamily, type FamilyRequest } from '../middleware/family';
 import { recordUploads } from '../services/uploads';
-import multer, { FileFilterCallback } from 'multer';
+import { attachmentFilter } from '../middleware/attachmentFilter';
+import multer from 'multer';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -23,23 +24,10 @@ const storage = multer.diskStorage({
     }
 });
 
-const fileFilter = (req: Request, file: Express.Multer.File, cb: FileFilterCallback) => {
-    // Allow images and documents
-    const allowedTypes = /jpeg|jpg|png|gif|pdf|doc|docx|txt/;
-    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = allowedTypes.test(file.mimetype);
-
-    if (mimetype && extname) {
-        return cb(null, true);
-    } else {
-        cb(new Error('Invalid file type. Only images and documents are allowed.'));
-    }
-};
-
 const upload = multer({
     storage: storage,
     limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
-    fileFilter: fileFilter
+    fileFilter: attachmentFilter
 });
 
 // In-memory typing status (in production, use Redis or similar)

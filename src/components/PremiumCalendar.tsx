@@ -6,7 +6,7 @@ import interactionPlugin from '@fullcalendar/interaction'
 import listPlugin from '@fullcalendar/list'
 import { Calendar, ChevronLeft, ChevronRight, Plus, X, Edit2, Trash2, RefreshCw, Download, Upload, MapPin, Bell, Repeat, Paperclip, Users } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
-import type { Event } from '../services/api'
+import { downloadFile, type Event } from '../services/api'
 
 interface PremiumCalendarProps {
     events: Event[]
@@ -41,7 +41,9 @@ export function PremiumCalendar({
     const calendarRef = useRef<FullCalendar>(null)
 
     // Convert events to FullCalendar format
-    const calendarEvents = events.map(event => {
+    const calendarEvents = events.map(apiEvent => {
+        // The API sends dates as full timestamps
+        const event = { ...apiEvent, date: apiEvent.date.slice(0, 10) }
         let start: string, end: string
 
         if (event.all_day) {
@@ -424,15 +426,14 @@ export function PremiumCalendar({
                                     </p>
                                     <div className="space-y-1">
                                         {selectedEvent.attachments.map((attachment) => (
-                                            <a
+                                            <button
                                                 key={attachment.id}
-                                                href={attachment.file_url}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
+                                                type="button"
+                                                onClick={() => downloadFile(attachment.file_url, attachment.file_name).catch(err => console.error('Error downloading attachment:', err))}
                                                 className="text-sm text-blue-600 hover:text-blue-700 block"
                                             >
                                                 📎 {attachment.file_name}
-                                            </a>
+                                            </button>
                                         ))}
                                     </div>
                                 </div>

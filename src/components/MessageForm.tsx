@@ -6,10 +6,8 @@ interface MessageFormProps {
     onSubmit: (message: {
         content: string
         recipientId: string
-        attachmentUrl?: string
-        attachmentType?: string
-        attachmentName?: string
-    }) => void
+        attachment?: File
+    }) => void | Promise<void>
     onCancel: () => void
     familyMembers: Array<{ id: string; name: string }>
     currentUserId: string
@@ -33,8 +31,10 @@ export const MessageForm: React.FC<MessageFormProps> = ({
         url: string
         type: string
         name: string
-        file?: File
+        file: File
     } | null>(null)
+
+    const [isSending, setIsSending] = useState(false)
 
     const validateForm = () => {
         const newErrors: Record<string, string> = {}
@@ -61,7 +61,7 @@ export const MessageForm: React.FC<MessageFormProps> = ({
         }
 
         // Validate file type
-        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain']
+        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain']
         if (!allowedTypes.includes(file.type)) {
             setErrors({ ...errors, attachment: 'Invalid file type. Only images and documents allowed.' })
             return
@@ -88,15 +88,12 @@ export const MessageForm: React.FC<MessageFormProps> = ({
         }
     }
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
-        if (validateForm()) {
-            onSubmit({
-                ...formData,
-                attachmentUrl: attachment?.url,
-                attachmentType: attachment?.type,
-                attachmentName: attachment?.name
-            })
+        if (!isSending && validateForm()) {
+            setIsSending(true)
+            await onSubmit({ ...formData, attachment: attachment?.file })
+            setIsSending(false)
         }
     }
 
@@ -165,7 +162,7 @@ export const MessageForm: React.FC<MessageFormProps> = ({
                     ref={fileInputRef}
                     type="file"
                     onChange={handleFileSelect}
-                    accept="image/*,.pdf,.doc,.docx,.txt"
+                    accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.txt"
                     className="hidden"
                     aria-label="File attachment input"
                 />
@@ -211,9 +208,10 @@ export const MessageForm: React.FC<MessageFormProps> = ({
                 </button>
                 <button
                     type="submit"
+                    disabled={isSending}
                     className="flex-1 px-4 py-2.5 text-white bg-blue-500 rounded-xl hover:bg-blue-600 transition-all font-medium btn-press shadow-soft hover:shadow-medium"
                 >
-                    Send Message
+                    {isSending ? 'Sending...' : 'Send Message'}
                 </button>
             </div>
         </form>

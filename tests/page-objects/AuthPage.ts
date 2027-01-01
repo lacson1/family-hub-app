@@ -13,7 +13,7 @@ export class AuthPage {
     }
 
     get confirmPasswordInput() {
-        return this.page.getByPlaceholder(/confirm password/i);
+        return this.page.getByPlaceholder('Confirm your password');
     }
 
     get nameInput() {
@@ -21,7 +21,7 @@ export class AuthPage {
     }
 
     get signInButton() {
-        return this.page.getByRole('button', { name: /sign in/i });
+        return this.page.getByRole('button', { name: 'Sign In', exact: true });
     }
 
     get signUpButton() {
@@ -30,10 +30,6 @@ export class AuthPage {
 
     get createAccountButton() {
         return this.page.getByRole('button', { name: /create account/i });
-    }
-
-    get switchToSignUpLink() {
-        return this.page.getByText(/don't have an account/i);
     }
 
     get switchToSignInLink() {
@@ -53,11 +49,7 @@ export class AuthPage {
     }
 
     async register(name: string, email: string, password: string) {
-        // Switch to sign up form if needed
-        if (await this.signUpButton.isVisible()) {
-            await this.signUpButton.click();
-        }
-
+        await this.switchToSignUp();
         await this.nameInput.fill(name);
         await this.emailInput.fill(email);
         await this.passwordInput.fill(password);
@@ -71,18 +63,22 @@ export class AuthPage {
     }
 
     async switchToSignIn() {
-        if (await this.switchToSignInLink.isVisible()) {
-            await this.switchToSignInLink.click();
-        }
+        await this.switchToSignInLink.click();
     }
 
     // Assertions
     async expectLoginError() {
-        await expect(this.page.getByText(/invalid|error|wrong/i)).toBeVisible();
+        await expect(this.page.getByRole('alert')).toContainText(/invalid/i);
     }
 
     async expectLoggedIn() {
-        await expect(this.page.getByRole('button', { name: /logout/i })).toBeVisible({ timeout: 10000 });
+        await expect(this.page.getByTestId('family-switcher')).toBeVisible({ timeout: 10000 });
+        await this.page.waitForLoadState('networkidle');
+    }
+
+    // Someone without a family is asked to create one first
+    async expectFamilySetup() {
+        await expect(this.page.getByText('Create Your Family')).toBeVisible({ timeout: 10000 });
     }
 }
 

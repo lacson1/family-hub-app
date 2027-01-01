@@ -1,108 +1,61 @@
 import { Page, expect } from '@playwright/test';
+import { navigateTo } from '../utils/auth-helpers';
+import { confirmDelete, getDialog, getItemButton, submitDialog } from '../utils/ui-helpers';
 
 export class MoneyPage {
     constructor(private page: Page) { }
 
-    // Locators
     get addTransactionButton() {
-        return this.page.getByRole('button', { name: /add transaction|new transaction|\+/i });
+        return this.page.locator('main').getByRole('button', { name: 'Add Transaction', exact: true });
     }
 
     get addBudgetButton() {
-        return this.page.getByRole('button', { name: /add budget|new budget/i });
-    }
-
-    get transactionTypeSelect() {
-        return this.page.locator('select[name*="type" i]').first();
-    }
-
-    get transactionCategoryInput() {
-        return this.page.getByPlaceholder(/category/i);
-    }
-
-    get transactionAmountInput() {
-        return this.page.getByPlaceholder(/amount/i);
-    }
-
-    get transactionDateInput() {
-        return this.page.locator('input[type="date"]').first();
-    }
-
-    get transactionDescriptionInput() {
-        return this.page.getByPlaceholder(/description/i);
-    }
-
-    get budgetCategoryInput() {
-        return this.page.getByPlaceholder(/category/i);
-    }
-
-    get budgetAmountInput() {
-        return this.page.getByPlaceholder(/amount/i);
-    }
-
-    get budgetPeriodSelect() {
-        return this.page.locator('select[name*="period" i]').first();
-    }
-
-    get saveButton() {
-        return this.page.getByRole('button', { name: /save|create|add/i });
+        return this.page.locator('main').getByRole('button', { name: 'Add Budget', exact: true });
     }
 
     getTransaction(description: string) {
-        return this.page.getByText(description);
+        return this.page.locator('main').getByText(description, { exact: true });
     }
 
     getBudget(category: string) {
-        return this.page.getByText(category);
+        return this.page.locator('main').getByRole('heading', { name: category, exact: true });
     }
 
-    getDeleteButton(text: string) {
-        return this.page.locator(`button[aria-label*="delete" i]:near(:text("${text}"))`).first();
-    }
-
-    // Actions
     async goto() {
-        await this.page.goto('/');
-        await this.page.waitForLoadState('networkidle');
-        // Navigate to money from dashboard
-        await this.page.getByRole('button', { name: /money|budget|transaction/i }).first().click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Money');
     }
 
-    async addTransaction(transaction: { type: string; category: string; amount: string; date: string; description?: string }) {
+    async openTab(name: 'Transactions' | 'Budgets' | 'Charts') {
+        await this.page.locator('main').getByRole('button', { name, exact: true }).click();
+    }
+
+    async addTransaction(transaction: { type: 'income' | 'expense'; category: string; amount: string; date: string; description?: string }) {
         await this.addTransactionButton.click();
-        await this.transactionTypeSelect.selectOption({ label: transaction.type });
-        await this.transactionCategoryInput.fill(transaction.category);
-        await this.transactionAmountInput.fill(transaction.amount);
-        await this.transactionDateInput.fill(transaction.date);
-
-        if (transaction.description) {
-            await this.transactionDescriptionInput.fill(transaction.description);
-        }
-
-        await this.saveButton.click();
-        await this.page.waitForLoadState('networkidle');
+        const dialog = getDialog(this.page);
+        await dialog.getByRole('button', { name: new RegExp(`^${transaction.type}$`, 'i') }).click();
+        await dialog.getByLabel('Category').selectOption(transaction.category);
+        await dialog.getByPlaceholder('0.00').fill(transaction.amount);
+        await dialog.getByLabel('Transaction date').fill(transaction.date);
+        if (transaction.description) await dialog.getByPlaceholder('Add a note...').fill(transaction.description);
+        await submitDialog(this.page);
+        await this.openTab('Transactions');
     }
 
-    async addBudget(budget: { category: string; amount: string; period: string }) {
+    async addBudget(budget: { category: string; amount: string; period: 'monthly' | 'yearly' }) {
+        await this.openTab('Budgets');
         await this.addBudgetButton.click();
-        await this.budgetCategoryInput.fill(budget.category);
-        await this.budgetAmountInput.fill(budget.amount);
-        await this.budgetPeriodSelect.selectOption({ label: budget.period });
-        await this.saveButton.click();
-        await this.page.waitForLoadState('networkidle');
+        const dialog = getDialog(this.page);
+        await dialog.getByLabel('Budget category').selectOption(budget.category);
+        await dialog.getByPlaceholder('0.00').fill(budget.amount);
+        await dialog.getByRole('button', { name: new RegExp(`^${budget.period}$`, 'i') }).click();
+        await submitDialog(this.page);
     }
 
     async deleteTransaction(description: string) {
-        await this.getDeleteButton(description).click();
-        const confirmButton = this.page.getByRole('button', { name: /confirm|yes|delete/i });
-        if (await confirmButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-            await confirmButton.click();
-        }
-        await this.page.waitForLoadState('networkidle');
+        await getItemButton(this.page, description, 'Delete transaction').click();
+        await confirmDelete(this.page);
     }
 
-    // Assertions
     async expectTransactionVisible(description: string) {
         await expect(this.getTransaction(description)).toBeVisible();
     }
@@ -112,7 +65,9 @@ export class MoneyPage {
     }
 
     async expectChartsVisible() {
-        await expect(this.page.locator('canvas, svg').first()).toBeVisible();
+        await this.openTab('Charts');
+        for (const chart of ['Top Income Sources', 'Top Expenses', 'Monthly Trend']) {
+            await expect(this.page.locator('main').getByRole('heading', { name: chart })).toBeVisible();
+        }
     }
 }
-

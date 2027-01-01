@@ -18,7 +18,8 @@ export async function checkEventReminders() {
         e.date,
         e.time,
         e.location,
-        e.created_by
+        e.created_by,
+        e.family_id
        FROM event_reminders er
        JOIN events e ON er.event_id = e.id
        WHERE er.remind_at <= $1 
@@ -58,15 +59,16 @@ export async function checkEventReminders() {
 
                 // Insert notification
                 await pool.query(
-                    `INSERT INTO notifications (user_id, title, message, type, category, related_id)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
+                    `INSERT INTO notifications (user_id, title, message, type, category, related_id, family_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
                     [
                         reminder.created_by || 'system',
                         '🔔 Event Reminder',
                         message,
                         'info',
                         'event',
-                        reminder.event_id
+                        reminder.event_id,
+                        reminder.family_id
                     ]
                 );
 
@@ -173,8 +175,8 @@ export async function generateRecurringEvents() {
                         `INSERT INTO events (
               title, date, time, end_time, all_day, type, description, 
               location, created_by, google_event_id, reminder_minutes, 
-              parent_event_id, created_at, updated_at
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+              parent_event_id, family_id, created_at, updated_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
                         [
                             parent.title,
                             instanceDate,
@@ -187,7 +189,8 @@ export async function generateRecurringEvents() {
                             parent.created_by,
                             parent.google_event_id,
                             parent.reminder_minutes,
-                            parent.id
+                            parent.id,
+                            parent.family_id
                         ]
                     );
 
@@ -199,8 +202,8 @@ export async function generateRecurringEvents() {
                         const remindAt = new Date(eventDateTime.getTime() - (parent.reminder_minutes * 60 * 1000));
 
                         await pool.query(
-                            `INSERT INTO event_reminders (event_id, remind_at, reminder_type)
-               SELECT id, $1, 'notification' FROM events 
+                            `INSERT INTO event_reminders (event_id, remind_at, reminder_type, family_id)
+               SELECT id, $1, 'notification', family_id FROM events 
                WHERE parent_event_id = $2 AND date = $3`,
                             [remindAt, parent.id, instanceDate]
                         );

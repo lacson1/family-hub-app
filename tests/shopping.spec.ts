@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { DashboardPage } from './page-objects/DashboardPage';
 import { ShoppingPage } from './page-objects/ShoppingPage';
 import { login } from './utils/auth-helpers';
+import { unique } from './utils/ui-helpers';
 import { faker } from '@faker-js/faker';
 
 test.describe('Shopping List Management', () => {
@@ -20,7 +21,7 @@ test.describe('Shopping List Management', () => {
     });
 
     test('should add a new shopping item', async () => {
-        const itemName = faker.commerce.productName();
+        const itemName = unique('Item');
 
         await shoppingPage.addItem({
             name: itemName,
@@ -33,7 +34,7 @@ test.describe('Shopping List Management', () => {
     });
 
     test('should mark item as purchased', async () => {
-        const itemName = faker.commerce.productName();
+        const itemName = unique('Item');
 
         // Add an item
         await shoppingPage.addItem({
@@ -49,8 +50,8 @@ test.describe('Shopping List Management', () => {
     });
 
     test('should edit shopping item', async () => {
-        const originalName = faker.commerce.productName();
-        const updatedName = faker.commerce.productName();
+        const originalName = unique('Item');
+        const updatedName = unique('Item');
 
         // Add an item
         await shoppingPage.addItem({
@@ -71,7 +72,7 @@ test.describe('Shopping List Management', () => {
     });
 
     test('should delete shopping item', async () => {
-        const itemName = faker.commerce.productName();
+        const itemName = unique('Item');
 
         // Add an item
         await shoppingPage.addItem({
@@ -92,7 +93,7 @@ test.describe('Shopping List Management', () => {
         const categories = ['Groceries', 'Household', 'Personal', 'Other'];
 
         for (const category of categories) {
-            const itemName = `${category} - ${faker.commerce.product()}`;
+            const itemName = unique(category);
             await shoppingPage.addItem({
                 name: itemName,
                 quantity: '1',

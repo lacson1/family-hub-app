@@ -1,4 +1,87 @@
+import bcrypt from 'bcryptjs';
+import type { PoolClient } from 'pg';
 import pool from './db';
+
+const DEMO_EMAIL = process.env.DEMO_USER_EMAIL || 'demo@familyhub.com';
+
+const seedDemoUser = async (client: PoolClient) => {
+  // The default password is public, so production only gets a demo user when one is configured
+  if (process.env.NODE_ENV === 'production' && !process.env.DEMO_USER_PASSWORD) return;
+
+  const hashed = await bcrypt.hash(process.env.DEMO_USER_PASSWORD || 'demo123', 10);
+  // The update repairs rows from older versions, which stored the password unhashed
+  await client.query(
+    `INSERT INTO users (name, email, password, created_at)
+     VALUES ($1, $2, $3, NOW())
+     ON CONFLICT (email) DO UPDATE SET password = EXCLUDED.password
+     WHERE users.password = 'demo123'`,
+    [process.env.DEMO_USER_NAME || 'Demo User', DEMO_EMAIL, hashed]
+  );
+};
+
+// Rows that point at another row take their family from it: [table, parent table, join condition]
+const INHERITED_FAMILY = [
+  ['messages', 'family_members', 'child.recipient_id = parent.id::text'],
+  ['tasks', 'tasks', 'child.parent_task_id = parent.id'],
+  ['events', 'events', 'child.parent_event_id = parent.id'],
+  ['family_relationships', 'family_members', 'child.person_id = parent.id'],
+  ['contact_links', 'contacts', 'child.contact_id = parent.id'],
+  ['event_attendees', 'events', 'child.event_id = parent.id'],
+  ['event_attachments', 'events', 'child.event_id = parent.id'],
+  ['event_reminders', 'events', 'child.event_id = parent.id'],
+];
+
+// The rest only record display names, which don't identify a family
+const STANDALONE_TABLES = [
+  'family_members', 'tasks', 'events', 'shopping_items', 'transactions', 'budgets',
+  'meals', 'notifications', 'contacts', 'device_tokens', 'activity_log',
+];
+
+// Rows used to be saved without a family. Assign them where the owner is unambiguous.
+const backfillFamilyIds = async (client: PoolClient) => {
+  const inherit = async () => {
+    for (const [table, parent, condition] of INHERITED_FAMILY) {
+      await client.query(
+        `UPDATE ${table} child SET family_id = parent.family_id FROM ${parent} parent
+         WHERE child.family_id IS NULL AND parent.family_id IS NOT NULL AND ${condition}`
+      );
+    }
+  };
+
+  await inherit();
+
+  const { rows: families } = await client.query(
+    'SELECT f.id FROM families f JOIN users u ON u.id = f.created_by WHERE u.email <> $1 LIMIT 2',
+    [DEMO_EMAIL]
+  );
+  for (const table of STANDALONE_TABLES) {
+    if (families.length === 1) {
+      await client.query(`UPDATE ${table} SET family_id = $1 WHERE family_id IS NULL`, [families[0].id]);
+    }
+    const { rows } = await client.query(`SELECT COUNT(*)::int AS count FROM ${table} WHERE family_id IS NULL`);
+    if (rows[0].count > 0) {
+      console.warn(`${rows[0].count} row(s) in ${table} have no family_id and are hidden until one is set in the database`);
+    }
+  }
+
+  await inherit();
+};
+
+// Files uploaded before ownership was recorded belong to the one family whose rows link to them
+const backfillUploads = async (client: PoolClient) => {
+  await client.query(`
+    INSERT INTO uploads (url, family_id)
+    SELECT url, (array_agg(family_id))[1] FROM (
+      SELECT attachment_url AS url, family_id FROM messages
+      UNION SELECT file_url, family_id FROM event_attachments
+      UNION SELECT photo_url, family_id FROM meals
+      UNION SELECT avatar_url, family_id FROM family_members
+    ) links
+    WHERE url LIKE '/uploads/%' AND family_id IS NOT NULL
+    GROUP BY url HAVING COUNT(*) = 1
+    ON CONFLICT (url) DO NOTHING
+  `);
+};
 
 export const initDatabase = async () => {
   const client = await pool.connect();
@@ -22,11 +105,7 @@ export const initDatabase = async () => {
     `);
 
     // Insert demo user if it doesn't exist
-    await client.query(`
-      INSERT INTO users (name, email, password, created_at)
-      VALUES ('Demo User', 'demo@familyhub.com', 'demo123', NOW())
-      ON CONFLICT (email) DO NOTHING;
-    `);
+    await seedDemoUser(client);
 
     // Create tables
     // Families and multi-tenancy core tables
@@ -170,9 +249,13 @@ export const initDatabase = async () => {
         created_by VARCHAR(255) NOT NULL,
         family_id UUID REFERENCES families(id) ON DELETE CASCADE,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE(category, period, created_by)
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+    `);
+    // created_by is a display name, so budgets are unique per family rather than across all of them
+    await client.query(`
+      ALTER TABLE budgets DROP CONSTRAINT IF EXISTS budgets_category_period_created_by_key;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_budgets_family_unique ON budgets(family_id, category, period, created_by);
     `);
 
     await client.query(`
@@ -263,7 +346,7 @@ export const initDatabase = async () => {
         read BOOLEAN DEFAULT FALSE,
         read_at TIMESTAMP,
         attachment_url VARCHAR(500),
-        attachment_type VARCHAR(50),
+        attachment_type VARCHAR(255),
         attachment_name VARCHAR(255),
         edited BOOLEAN DEFAULT FALSE,
         edited_at TIMESTAMP,
@@ -273,6 +356,9 @@ export const initDatabase = async () => {
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    // The type used to be too short for Word documents
+    await client.query('ALTER TABLE messages ALTER COLUMN attachment_type TYPE VARCHAR(255)');
 
     // Create device_tokens table for push notifications
     await client.query(`
@@ -413,6 +499,15 @@ export const initDatabase = async () => {
       );
     `);
 
+    // Which family each uploaded file belongs to
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS uploads (
+        url TEXT PRIMARY KEY,
+        family_id UUID NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
     // Create indexes for better performance
     await client.query(`
       CREATE INDEX IF NOT EXISTS idx_families_created_by ON families(created_by);
@@ -513,40 +608,8 @@ export const initDatabase = async () => {
       );
     `);
 
-    // Backfill family_id for existing data
-    const tablesToBackfill = [
-      'tasks', 'events', 'shopping_items', 'family_relationships', 
-      'transactions', 'budgets', 'meals', 'notifications', 'contacts',
-      'contact_links', 'messages', 'device_tokens', 'notification_preferences',
-      'activity_log', 'event_attendees', 'event_attachments', 'event_reminders',
-      'family_members'
-    ];
-
-    for (const table of tablesToBackfill) {
-      try {
-        await client.query(`
-          UPDATE ${table} 
-          SET family_id = f.id
-          FROM families f
-          JOIN user_families uf ON uf.family_id = f.id
-          WHERE ${table}.family_id IS NULL
-          AND (
-            ${table}.created_by = uf.user_id 
-            OR ${table}.added_by = uf.user_id
-            OR ${table}.user_id = uf.user_id
-            OR ${table}.uploaded_by = uf.user_id
-            OR EXISTS (
-              SELECT 1 FROM family_members fm 
-              WHERE fm.id = ${table}.assigned_to 
-              AND fm.family_id = f.id
-            )
-          )
-          AND uf.role = 'owner';
-        `);
-      } catch (error) {
-        console.warn(`Failed to backfill ${table}:`, error);
-      }
-    }
+    await backfillFamilyIds(client);
+    await backfillUploads(client);
 
     console.log('Database tables created successfully');
   } catch (error) {

@@ -5,6 +5,8 @@ import { TasksPage } from './page-objects/TasksPage';
 import { EventsPage } from './page-objects/EventsPage';
 import { ShoppingPage } from './page-objects/ShoppingPage';
 import { FamilyTreePage } from './page-objects/FamilyTreePage';
+import { navigateTo } from './utils/auth-helpers';
+import { daysFromNow, unique } from './utils/ui-helpers';
 import { faker } from '@faker-js/faker';
 
 test.describe('End-to-End Integration Tests', () => {
@@ -23,10 +25,8 @@ test.describe('End-to-End Integration Tests', () => {
         const tasksPage = new TasksPage(page);
         await dashboardPage.navigateToTasks();
 
-        const taskTitle = faker.lorem.words(3);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const dueDate = tomorrow.toISOString().split('T')[0];
+        const taskTitle = unique('Entry');
+        const dueDate = daysFromNow(1);
 
         await tasksPage.addTask({
             title: taskTitle,
@@ -39,7 +39,7 @@ test.describe('End-to-End Integration Tests', () => {
         const eventsPage = new EventsPage(page);
         await dashboardPage.navigateToCalendar();
 
-        const eventTitle = faker.lorem.words(3);
+        const eventTitle = unique('Entry');
         await eventsPage.addEvent({
             title: eventTitle,
             date: dueDate,
@@ -52,7 +52,7 @@ test.describe('End-to-End Integration Tests', () => {
         const shoppingPage = new ShoppingPage(page);
         await dashboardPage.navigateToShopping();
 
-        const itemName = faker.commerce.productName();
+        const itemName = unique('Entry');
         await shoppingPage.addItem({
             name: itemName,
             quantity: '2',
@@ -73,6 +73,7 @@ test.describe('End-to-End Integration Tests', () => {
             process.env.TEST_USER_EMAIL || 'testuser@example.com',
             process.env.TEST_USER_PASSWORD || 'TestPassword123!'
         );
+        await authPage.expectLoggedIn();
 
         // Navigate to family tree
         const dashboardPage = new DashboardPage(page);
@@ -80,7 +81,7 @@ test.describe('End-to-End Integration Tests', () => {
         await dashboardPage.navigateToFamilyTree();
 
         // Add parent
-        const parentName = faker.person.fullName();
+        const parentName = unique('Entry');
         await familyTreePage.addMember({
             name: parentName,
             role: 'Parent',
@@ -90,7 +91,7 @@ test.describe('End-to-End Integration Tests', () => {
         await familyTreePage.expectMemberVisible(parentName);
 
         // Add child
-        const childName = faker.person.fullName();
+        const childName = unique('Entry');
         await familyTreePage.addMember({
             name: childName,
             role: 'Child',
@@ -98,7 +99,7 @@ test.describe('End-to-End Integration Tests', () => {
         await familyTreePage.expectMemberVisible(childName);
 
         // Create relationship
-        await familyTreePage.addRelationship(parentName, childName, 'parent');
+        await familyTreePage.addRelationship(parentName, childName, 'Parent of');
     });
 
     test('multi-feature data consistency', async ({ page }) => {
@@ -109,14 +110,15 @@ test.describe('End-to-End Integration Tests', () => {
             process.env.TEST_USER_EMAIL || 'testuser@example.com',
             process.env.TEST_USER_PASSWORD || 'TestPassword123!'
         );
+        await authPage.expectLoggedIn();
 
         const dashboardPage = new DashboardPage(page);
 
         // Create task
         const tasksPage = new TasksPage(page);
         await dashboardPage.navigateToTasks();
-        const taskTitle = faker.lorem.words(3);
-        const dueDate = new Date().toISOString().split('T')[0];
+        const taskTitle = unique('Entry');
+        const dueDate = daysFromNow(0);
         await tasksPage.addTask({
             title: taskTitle,
             dueDate: dueDate,
@@ -138,6 +140,7 @@ test.describe('End-to-End Integration Tests', () => {
             process.env.TEST_USER_EMAIL || 'testuser@example.com',
             process.env.TEST_USER_PASSWORD || 'TestPassword123!'
         );
+        await authPage.expectLoggedIn();
 
         const dashboardPage = new DashboardPage(page);
 
@@ -151,17 +154,9 @@ test.describe('End-to-End Integration Tests', () => {
         await dashboardPage.navigateToFamilyTree();
         await dashboardPage.expectOnFamilyTreeView();
 
-        await dashboardPage.navigateToShopping();
-        await expect(page.getByText(/shopping/i).first()).toBeVisible();
-
-        await dashboardPage.navigateToMeals();
-        await expect(page.getByText(/meal/i).first()).toBeVisible();
-
-        await dashboardPage.navigateToMoney();
-        await expect(page.getByText(/money|transaction|budget/i).first()).toBeVisible();
-
-        await dashboardPage.navigateToContacts();
-        await expect(page.getByText(/contact/i).first()).toBeVisible();
+        for (const name of ['Shopping', 'Meals', 'Money', 'Contacts']) {
+            await navigateTo(page, name);
+            await expect(page.locator('main').getByRole('heading', { name }).first()).toBeVisible();
+        }
     });
 });
-

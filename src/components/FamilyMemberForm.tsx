@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { User, AlertCircle, Users, Baby, Heart, UserPlus, Phone, Mail, MapPin, Calendar, FileText } from 'lucide-react'
 import { Avatar } from './Avatar'
+import { uploadProfilePhoto } from '../services/api'
 
 interface FamilyMemberFormData {
     name: string
@@ -17,7 +18,7 @@ interface FamilyMemberFormData {
 }
 
 interface FamilyMemberFormProps {
-    onSubmit: (member: FamilyMemberFormData) => void
+    onSubmit: (member: FamilyMemberFormData) => void | Promise<void>
     onCancel: () => void
     initialData?: Partial<FamilyMemberFormData>
 }
@@ -41,6 +42,8 @@ export const FamilyMemberForm: React.FC<FamilyMemberFormProps> = ({
         generation: initialData?.generation || 0
     })
     const [errors, setErrors] = useState<Record<string, string>>({})
+    const [avatarFile, setAvatarFile] = useState<File>()
+    const [isSaving, setIsSaving] = useState(false)
     const [showAdvanced, setShowAdvanced] = useState(false)
 
     const roleOptions = [
@@ -86,10 +89,18 @@ export const FamilyMemberForm: React.FC<FamilyMemberFormProps> = ({
         return Object.keys(newErrors).length === 0
     }
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
-        if (validateForm()) {
-            onSubmit(formData)
+        if (isSaving || !validateForm()) return
+
+        setIsSaving(true)
+        try {
+            await onSubmit(avatarFile ? { ...formData, avatar_url: await uploadProfilePhoto(avatarFile) } : formData)
+        } catch (error) {
+            console.error('Error uploading photo:', error)
+            setErrors({ avatar: 'Could not upload the photo. Use a JPEG, PNG, GIF or WebP under 5MB.' })
+        } finally {
+            setIsSaving(false)
         }
     }
 
@@ -116,10 +127,14 @@ export const FamilyMemberForm: React.FC<FamilyMemberFormProps> = ({
                     avatarPattern={formData.avatar_pattern}
                     size="xl"
                     editable={true}
-                    onAvatarChange={(url) => setFormData({ ...formData, avatar_url: url })}
+                    onAvatarChange={(url, file) => {
+                        setFormData({ ...formData, avatar_url: url })
+                        setAvatarFile(file)
+                    }}
                     onPatternChange={(pattern) => setFormData({ ...formData, avatar_pattern: pattern })}
                 />
                 <p className="text-xs text-gray-500 mt-2 text-center">Click to change pattern or upload photo</p>
+                {errors.avatar && <p className="text-red-500 text-sm mt-1">{errors.avatar}</p>}
             </div>
 
             {/* Name */}
@@ -307,9 +322,10 @@ export const FamilyMemberForm: React.FC<FamilyMemberFormProps> = ({
                 </button>
                 <button
                     type="submit"
+                    disabled={isSaving}
                     className="flex-1 px-4 py-2.5 text-white bg-blue-500 rounded-xl hover:bg-blue-600 transition-all font-medium btn-press shadow-soft hover:shadow-medium"
                 >
-                    {initialData?.name ? 'Update Member' : 'Add Member'}
+                    {isSaving ? 'Saving...' : initialData?.name ? 'Update Member' : 'Add Member'}
                 </button>
             </div>
         </form>

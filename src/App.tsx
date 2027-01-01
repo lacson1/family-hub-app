@@ -27,12 +27,14 @@ import { FamilySetupWizard } from './components/FamilySetupWizard'
 import { InviteMembersModal } from './components/InviteMembersModal'
 import './components/dashboard.css'
 import { notificationsAPI, type Notification, tasksAPI, eventsAPI, familyMembersAPI, shoppingItemsAPI, mealsAPI, transactionsAPI, familyRelationshipsAPI, contactsAPI, type Contact, type Event } from './services/api'
+import { wsClient } from './services/websocket'
 import type { CalendarEvent } from './services/googleCalendar'
 import { messagesAPI } from './services/messagesAPI'
 import { googleCalendarService } from './services/googleCalendar'
 import { useAuth } from './contexts/AuthContext'
 import { useFamily } from './contexts/FamilyContext'
 import { TypingIndicator } from './components/TypingIndicator'
+import { Avatar } from './components/Avatar'
 import { MessageAttachment } from './components/MessageAttachment'
 
 interface Task {
@@ -173,10 +175,73 @@ const loadSettings = (): AppSettings => {
   }
 }
 
+// Transform backend data to match frontend types
+const toTask = (t: unknown): Task => {
+  const task = t as { id: string; title: string; assigned_to: string; due_date: string; priority: Task['priority']; completed: boolean }
+  return {
+    id: task.id,
+    title: task.title,
+    assignedTo: task.assigned_to,
+    dueDate: task.due_date,
+    priority: task.priority,
+    completed: task.completed
+  }
+}
+
+const toShoppingItem = (item: unknown): ShoppingItem => {
+  const shopping = item as { id: string; name: string; quantity: string; category: ShoppingItem['category']; notes?: string; purchased: boolean; added_by: string }
+  return {
+    id: shopping.id,
+    name: shopping.name,
+    quantity: shopping.quantity,
+    category: shopping.category,
+    notes: shopping.notes,
+    purchased: shopping.purchased,
+    addedBy: shopping.added_by
+  }
+}
+
+const toMeal = (meal: unknown): Meal => {
+  const m = meal as { id: string; name: string; meal_type: Meal['mealType']; date: string; notes?: string; prep_time?: string; is_favorite?: boolean; created_by: string }
+  return {
+    id: m.id,
+    name: m.name,
+    mealType: m.meal_type,
+    date: m.date,
+    notes: m.notes,
+    prepTime: m.prep_time,
+    isFavorite: m.is_favorite,
+    createdBy: m.created_by
+  }
+}
+
+const toMessage = (msg: unknown, familyMembers: { id: string; name: string }[]): Message => {
+  const m = msg as { id: string; sender_id: string; recipient_id: string; content: string; read: boolean; read_at?: string; attachment_url?: string; attachment_type?: string; attachment_name?: string; edited?: boolean; edited_at?: string; created_at: string }
+  // Find sender and recipient names from family members
+  const sender = familyMembers.find(fm => fm.id === m.sender_id)
+  const recipient = familyMembers.find(fm => fm.id === m.recipient_id)
+  return {
+    id: m.id,
+    senderId: m.sender_id,
+    senderName: sender?.name || 'Unknown',
+    recipientId: m.recipient_id,
+    recipientName: recipient?.name || 'Unknown',
+    content: m.content,
+    timestamp: m.created_at,
+    read: m.read,
+    readAt: m.read_at,
+    attachmentUrl: m.attachment_url,
+    attachmentType: m.attachment_type,
+    attachmentName: m.attachment_name,
+    edited: m.edited,
+    editedAt: m.edited_at
+  }
+}
+
 function App() {
   const { user, isAuthenticated, isLoading } = useAuth()
-  const { families, isLoading: familyLoading } = useFamily()
-  // activeFamily will be used for future features like showing family-specific data
+  const { families, activeFamily, isLoading: familyLoading } = useFamily()
+  const activeFamilyId = activeFamily?.id
 
   const [activeTab, setActiveTab] = useState('dashboard')
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -184,7 +249,7 @@ function App() {
   const [showFamilySetup, setShowFamilySetup] = useState(false)
 
   // Money tab state
-  const [moneyTab, setMoneyTab] = useState<'overview' | 'transactions' | 'budgets' | 'charts'>('overview')
+  const [moneyTab, setMoneyTab] = useState<'transactions' | 'budgets' | 'charts'>('transactions')
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null)
 
   // Meals tab state
@@ -301,8 +366,12 @@ function App() {
     return `${hour12}:${minutes} ${ampm}`
   }
 
-  // Load data from backend on mount
+  // Load data from backend for the active family
   useEffect(() => {
+    if (!activeFamilyId) return
+    let cancelled = false
+    setIsDataLoading(true)
+
     const loadData = async () => {
       try {
         // Load all data in parallel
@@ -318,47 +387,18 @@ function App() {
           messagesAPI.getAll().catch(() => [])
         ])
 
+        // Ignore results for a family that is no longer active
+        if (cancelled) return
+
         // Transform backend data to match frontend types
-        setTasks(tasksData.map((t: unknown) => {
-          const task = t as { id: string; title: string; assigned_to: string; due_date: string; priority: Task['priority']; completed: boolean }
-          return {
-            id: task.id,
-            title: task.title,
-            assignedTo: task.assigned_to,
-            dueDate: task.due_date,
-            priority: task.priority,
-            completed: task.completed
-          }
-        }))
+        setTasks(tasksData.map(toTask))
 
         setEvents(eventsData)
         setFamilyMembers(familyMembersData)
 
-        setShoppingItems(shoppingData.map((item: unknown) => {
-          const shopping = item as { id: string; name: string; quantity: string; category: ShoppingItem['category']; notes?: string; purchased: boolean; added_by: string }
-          return {
-            id: shopping.id,
-            name: shopping.name,
-            quantity: shopping.quantity,
-            category: shopping.category,
-            notes: shopping.notes,
-            purchased: shopping.purchased,
-            addedBy: shopping.added_by
-          }
-        }))
+        setShoppingItems(shoppingData.map(toShoppingItem))
 
-        setMeals(mealsData.map((meal: unknown) => {
-          const m = meal as { id: string; name: string; meal_type: Meal['mealType']; date: string; notes?: string; prep_time?: string; created_by: string }
-          return {
-            id: m.id,
-            name: m.name,
-            mealType: m.meal_type,
-            date: m.date,
-            notes: m.notes,
-            prepTime: m.prep_time,
-            createdBy: m.created_by
-          }
-        }))
+        setMeals(mealsData.map(toMeal))
 
         setTransactions(transactionsData.map((transaction: unknown) => {
           const t = transaction as { id: string; type: Transaction['type']; category: string; amount: number; description?: string; date: string; payment_method?: string; added_by: string }
@@ -378,37 +418,69 @@ function App() {
         setContacts(contactsData)
 
         // Transform messages data
-        setMessages(messagesData.map((msg: unknown) => {
-          const m = msg as { id: string; sender_id: string; recipient_id: string; content: string; read: boolean; read_at?: string; attachment_url?: string; attachment_type?: string; attachment_name?: string; edited?: boolean; edited_at?: string; created_at: string }
-          // Find sender and recipient names from family members
-          const sender = familyMembersData.find((fm: { id: string }) => fm.id === m.sender_id)
-          const recipient = familyMembersData.find((fm: { id: string }) => fm.id === m.recipient_id)
-          return {
-            id: m.id,
-            senderId: m.sender_id,
-            senderName: sender?.name || 'Unknown',
-            recipientId: m.recipient_id,
-            recipientName: recipient?.name || 'Unknown',
-            content: m.content,
-            timestamp: m.created_at,
-            read: m.read,
-            readAt: m.read_at,
-            attachmentUrl: m.attachment_url,
-            attachmentType: m.attachment_type,
-            attachmentName: m.attachment_name,
-            edited: m.edited,
-            editedAt: m.edited_at
-          }
-        }))
+        setMessages(messagesData.map(msg => toMessage(msg, familyMembersData)))
       } catch (err) {
         console.error('Error loading data:', err)
       } finally {
-        setIsDataLoading(false)
+        if (!cancelled) setIsDataLoading(false)
       }
     }
 
     loadData()
-  }, [])
+    return () => { cancelled = true }
+  }, [activeFamilyId])
+
+  // Reload what another device or family member changes
+  const userId = user?.id
+  useEffect(() => {
+    if (!userId || !activeFamilyId) return
+    let cancelled = false
+    const timers: Record<string, number> = {}
+
+    const loaders: Record<string, () => Promise<() => void>> = {
+      task_update: async () => { const data = await tasksAPI.getAll(); return () => setTasks(data.map(toTask)) },
+      event_update: async () => { const data = await eventsAPI.getAll(); return () => setEvents(data) },
+      shopping_update: async () => { const data = await shoppingItemsAPI.getAll(); return () => setShoppingItems(data.map(toShoppingItem)) },
+      meal_update: async () => { const data = await mealsAPI.getAll(); return () => setMeals(data.map(toMeal)) },
+      message_update: async () => {
+        const [data, members] = await Promise.all([messagesAPI.getAll(), familyMembersAPI.getAll()])
+        return () => setMessages(data.map(msg => toMessage(msg, members)))
+      }
+    }
+
+    // Changes often come in bursts, so wait for a short pause and reload once
+    const reload = (type: string) => {
+      clearTimeout(timers[type])
+      timers[type] = window.setTimeout(async () => {
+        try {
+          const apply = await loaders[type]()
+          if (!cancelled) apply()
+        } catch (error) {
+          console.error('Error reloading after an update:', error)
+        }
+      }, 300)
+    }
+
+    const unsubscribe = Object.keys(loaders).map(type =>
+      wsClient.subscribe(type, payload => {
+        if ((payload as { family_id?: string }).family_id === activeFamilyId) reload(type)
+      })
+    )
+    // Changes made while the connection was down were not announced to this page
+    let connectedBefore = false
+    unsubscribe.push(wsClient.subscribe('connected', () => {
+      if (connectedBefore) Object.keys(loaders).forEach(reload)
+      connectedBefore = true
+    }))
+    wsClient.connect()
+
+    return () => {
+      cancelled = true
+      Object.values(timers).forEach(clearTimeout)
+      unsubscribe.forEach(stop => stop())
+      wsClient.disconnect()
+    }
+  }, [userId, activeFamilyId])
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     setToast({ message, type })
@@ -426,13 +498,16 @@ function App() {
 
   // Fetch notifications on mount and periodically
   useEffect(() => {
-    if (!user) return
+    if (!user || !activeFamilyId) return
+    let cancelled = false
 
     const currentUserName = user.name || 'User'
 
     const fetchNotifications = async () => {
       try {
         const data = await notificationsAPI.getAll({ user_id: currentUserName })
+        // Ignore results for a family that is no longer active
+        if (cancelled) return
         setNotifications(data)
         const unread = data.filter((n: Notification) => !n.read)
         setUnreadCount(unread.length)
@@ -441,13 +516,18 @@ function App() {
       }
     }
 
+    setNotifications([])
+    setUnreadCount(0)
     fetchNotifications()
 
     // Poll for new notifications every 30 seconds
     const interval = setInterval(fetchNotifications, 30000)
 
-    return () => clearInterval(interval)
-  }, [user])
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
+  }, [user, activeFamilyId])
 
   // Show loading or auth screens after all hooks
   if (isLoading || familyLoading) {
@@ -876,12 +956,13 @@ function App() {
   }
 
   // Event functions
-  const handleAddEvent = async (eventData: Omit<Event, 'id' | 'attendees' | 'attachments' | 'created_at' | 'updated_at'>) => {
+  const handleAddEvent = async (eventData: Omit<Event, 'id' | 'attendees' | 'attachments' | 'created_at' | 'updated_at'>, files: File[] = []) => {
     try {
       const newEvent = await eventsAPI.create(eventData)
-      setEvents([...events, newEvent])
+      setEvents(current => [...current, newEvent])
       setShowEventModal(false)
       showToast('Event added successfully!', 'success')
+      if (files.length > 0) handleAttachToEvent(newEvent.id, files)
 
       const timeText = eventData.all_day
         ? 'all day'
@@ -899,6 +980,43 @@ function App() {
     } catch (error) {
       console.error('Error adding event:', error)
       showToast('Failed to add event', 'error')
+    }
+  }
+
+  const handleAttachToEvent = async (eventId: string, files: File[]) => {
+    const failed: string[] = []
+    for (const file of files) {
+      try {
+        const attachment = await eventsAPI.uploadAttachment(eventId, file, user?.name || 'Demo User')
+        setEvents(current => current.map(event =>
+          event.id === eventId
+            ? { ...event, attachments: [attachment, ...(event.attachments || [])] }
+            : event
+        ))
+      } catch (error) {
+        console.error('Error attaching file:', error)
+        failed.push(file.name)
+      }
+    }
+    if (failed.length > 0) {
+      showToast(`Could not attach ${failed.join(', ')}`, 'error')
+    } else {
+      showToast(files.length > 1 ? 'Files attached!' : 'File attached!', 'success')
+    }
+  }
+
+  const handleDeleteEventAttachment = async (eventId: string, attachmentId: string) => {
+    try {
+      await eventsAPI.deleteAttachment(eventId, attachmentId)
+      setEvents(current => current.map(event =>
+        event.id === eventId
+          ? { ...event, attachments: event.attachments?.filter(a => a.id !== attachmentId) }
+          : event
+      ))
+      showToast('Attachment removed!', 'success')
+    } catch (error) {
+      console.error('Error removing attachment:', error)
+      showToast('Failed to remove attachment', 'error')
     }
   }
 
@@ -924,9 +1042,10 @@ function App() {
   const handleUpdateEventDateTime = async (id: string, datetime: { date?: string; time?: string; end_time?: string }) => {
     try {
       const updated = await eventsAPI.updateDateTime(id, datetime)
+      // The response leaves out attendees and attachments
       setEvents(events.map(event =>
         event.id === id
-          ? updated
+          ? { ...event, ...updated }
           : event
       ))
       showToast('Event time updated!', 'success')
@@ -1088,9 +1207,7 @@ function App() {
   const handleSendMessage = async (messageData: {
     content: string
     recipientId: string
-    attachmentUrl?: string
-    attachmentType?: string
-    attachmentName?: string
+    attachment?: File
   }) => {
     if (!user) return
     const recipient = familyMembers.find(m => m.id === messageData.recipientId)
@@ -1099,18 +1216,17 @@ function App() {
     try {
       // Upload attachment if provided
       let attachmentData = {}
-      if (messageData.attachmentUrl && messageData.attachmentType && messageData.attachmentName) {
-        // Note: The attachment URL from the form is a blob URL, we need to get the file
-        // For now, we'll pass it through - in a full implementation, you'd upload the file first
+      if (messageData.attachment) {
+        const uploaded = await messagesAPI.uploadAttachment(messageData.attachment)
         attachmentData = {
-          attachment_url: messageData.attachmentUrl,
-          attachment_type: messageData.attachmentType,
-          attachment_name: messageData.attachmentName
+          attachment_url: uploaded.url,
+          attachment_type: uploaded.type,
+          attachment_name: uploaded.name
         }
       }
 
       const newMessage = await messagesAPI.create({
-        sender_id: user.id,
+        sender_id: currentUser?.id ?? user.id, // conversations are keyed by family member
         recipient_id: messageData.recipientId,
         content: messageData.content,
         ...attachmentData
@@ -2080,6 +2196,18 @@ function App() {
 
             {moneyTab === 'budgets' && (
               <div>
+                <div className="flex justify-end mb-4">
+                  <button
+                    onClick={() => {
+                      setEditingBudget(null)
+                      setShowBudgetModal(true)
+                    }}
+                    className="flex items-center space-x-2 px-4 py-2 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-100 transition-all font-medium btn-press"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Budget</span>
+                  </button>
+                </div>
                 {budgetsWithSpending.length === 0 ? (
                   <div className="text-center py-12">
                     <Target className="w-16 h-16 text-gray-300 mx-auto mb-4" />
@@ -2161,7 +2289,10 @@ function App() {
     )
   }
 
-  const renderDashboard = () => (
+  const renderDashboard = () => {
+    const conversations = getConversations()
+
+    return (
     <div className="space-y-6 animate-fade-in">
       {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -2267,6 +2398,9 @@ function App() {
                   <div className="flex items-center space-x-3">
                     <button
                       onClick={() => handleToggleTask(task.id)}
+                      role="checkbox"
+                      aria-checked={task.completed}
+                      aria-label={task.title}
                       className={`w-5 h-5 rounded-lg border-2 flex items-center justify-center transition-all ${task.completed ? 'bg-green-500 border-green-500' : 'border-gray-300 hover:border-green-400'}`}
                     >
                       {task.completed && <CheckSquare className="w-4 h-4 text-white" />}
@@ -2295,12 +2429,37 @@ function App() {
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
-        <div className="text-center py-8">
-          <p className="text-gray-500 text-sm">No messages yet</p>
-        </div>
+        {conversations.length === 0 ? (
+          <div className="text-center py-8">
+            <p className="text-gray-500 text-sm">No messages yet</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {conversations.slice(0, 3).map(({ personId, personName, lastMessage, unreadCount }) => (
+              <button
+                key={personId}
+                onClick={() => {
+                  setSelectedConversation(personId)
+                  setActiveTab('messages')
+                }}
+                className="w-full text-left flex items-center justify-between gap-3 p-3 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-900">{personName}</p>
+                  <p className={`text-xs truncate mt-0.5 ${unreadCount > 0 ? 'font-medium text-gray-900' : 'text-gray-500'}`}>
+                    {lastMessage.senderId === currentUser?.id ? 'You: ' : ''}
+                    {lastMessage.content}
+                  </p>
+                </div>
+                <span className="text-xs text-gray-500 flex-shrink-0">{new Date(lastMessage.timestamp).toLocaleDateString()}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
-  )
+    )
+  }
 
   const renderCalendar = () => {
     return (
@@ -2309,6 +2468,8 @@ function App() {
         onAddEvent={handleAddEvent}
         onEditEvent={handleEditEvent}
         onDeleteEvent={handleDeleteEvent}
+        onAttachFiles={handleAttachToEvent}
+        onDeleteAttachment={handleDeleteEventAttachment}
         onUpdateDateTime={handleUpdateEventDateTime}
         onSyncWithGoogle={handleSyncWithGoogle}
         onImportFromGoogle={handleImportFromGoogle}
@@ -2364,6 +2525,9 @@ function App() {
                   <div className="flex items-center space-x-4">
                     <button
                       onClick={() => handleToggleTask(task.id)}
+                      role="checkbox"
+                      aria-checked={task.completed}
+                      aria-label={task.title}
                       className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${task.completed ? 'bg-green-500 border-green-500' : 'border-gray-300 hover:border-green-400'}`}
                     >
                       {task.completed && <CheckSquare className="w-5 h-5 text-white" />}
@@ -2453,8 +2617,14 @@ function App() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {familyMembers.map(member => (
             <div key={member.id} className="bg-white rounded-2xl p-6 shadow-medium border border-gray-100 text-center hover-lift group">
-              <div className={`w-16 h-16 ${member.color} rounded-2xl mx-auto mb-4 flex items-center justify-center text-white text-2xl font-bold shadow-medium`}>
-                {member.name[0]}
+              <div className="mb-4">
+                <Avatar
+                  name={member.name}
+                  color={member.color}
+                  avatarUrl={member.avatar_url}
+                  avatarPattern={member.avatar_pattern}
+                  size="lg"
+                />
               </div>
               <h3 className="font-bold text-gray-900 text-lg">{member.name}</h3>
               <p className="text-sm text-gray-500 mb-3 font-medium">{member.role}</p>
@@ -2542,6 +2712,9 @@ function App() {
                           <div className="flex items-start space-x-3 flex-1">
                             <button
                               onClick={() => handleToggleShoppingItem(item.id)}
+                              role="checkbox"
+                              aria-checked={item.purchased}
+                              aria-label={item.name}
                               className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all flex-shrink-0 ${item.purchased
                                 ? 'bg-purple-500 border-purple-500'
                                 : 'border-gray-300 hover:border-purple-400'
@@ -2732,6 +2905,8 @@ function App() {
                     </button>
                     <button
                       onClick={() => handleToggleFavorite(contact.id)}
+                      aria-label="Favorite contact"
+                      aria-pressed={contact.is_favorite}
                       className="px-3 py-1.5 bg-white text-yellow-600 rounded-lg hover:bg-gray-100 transition-all"
                     >
                       ⭐
@@ -2773,6 +2948,8 @@ function App() {
                     </div>
                     <button
                       onClick={() => handleToggleFavorite(contact.id)}
+                      aria-label="Favorite contact"
+                      aria-pressed={contact.is_favorite}
                       className={`text-lg ${contact.is_favorite ? 'text-yellow-500' : 'text-gray-300 hover:text-yellow-500'}`}
                     >
                       ⭐
@@ -3336,7 +3513,7 @@ function App() {
       {/* Mobile Overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden animate-fade-in"
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden animate-fade-in"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -3387,6 +3564,7 @@ function App() {
                           setActiveTab(item.id)
                           setSidebarOpen(false)
                         }}
+                        aria-current={isActive ? 'page' : undefined}
                         className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all btn-press ${getColorClasses(section.color, isActive)}`}
                       >
                         <Icon className="w-5 h-5" />

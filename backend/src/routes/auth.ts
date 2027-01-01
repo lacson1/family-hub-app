@@ -177,6 +177,10 @@ router.post('/logout', (req: Request, res: Response) => {
         secure: process.env.NODE_ENV === 'production',
         sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
     });
+    res.clearCookie('activeFamilyId', {
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+    });
     res.json({ success: true, message: 'Logged out successfully' });
 });
 
@@ -240,7 +244,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
     }
 });
 
-// Switch active family (sets httpOnly cookie)
+// Switch active family (sets cookie)
 router.post('/switch-family', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const { familyId } = req.body as { familyId?: string };
@@ -253,7 +257,7 @@ router.post('/switch-family', requireAuth, async (req: AuthenticatedRequest, res
         if (result.rows.length === 0) return res.status(403).json({ error: 'Not a member of this family' });
 
         res.cookie('activeFamilyId', familyId, {
-            httpOnly: true,
+            httpOnly: false, // read by the frontend; membership is checked on every request
             secure: process.env.NODE_ENV === 'production',
             sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
             maxAge: 30 * 24 * 60 * 60 * 1000,

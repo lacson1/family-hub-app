@@ -9,12 +9,11 @@ async function globalSetup() {
         console.log('📦 Resetting test database...');
         await resetDatabase();
 
-        console.log('🌱 Seeding test database...');
-        await seedDatabase();
-
-        // Create test user
         console.log('👤 Creating test user...');
-        await createTestUser(DEFAULT_TEST_USER);
+        const family = await createTestUser(DEFAULT_TEST_USER);
+
+        console.log('🌱 Seeding test database...');
+        await seedDatabase(family.id, DEFAULT_TEST_USER.name);
 
         console.log('✅ Global setup completed successfully!\n');
     } catch (error) {

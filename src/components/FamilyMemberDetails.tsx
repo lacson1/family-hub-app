@@ -1,5 +1,6 @@
 import { X, Phone, Mail, MapPin, FileText, Users, Edit2 } from 'lucide-react';
 import { Avatar } from './Avatar';
+import { getAge } from '../utils/age';
 
 interface FamilyMember {
     id: string;
@@ -39,17 +40,6 @@ export function FamilyMemberDetails({ member, relationships, onClose, onEdit }: 
         r => r.person_id === member.id || r.related_person_id === member.id
     );
 
-    const calculateAge = (birthDate: string) => {
-        const today = new Date();
-        const birth = new Date(birthDate);
-        let age = today.getFullYear() - birth.getFullYear();
-        const monthDiff = today.getMonth() - birth.getMonth();
-        if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
-            age--;
-        }
-        return age;
-    };
-
     const groupedRelationships = {
         parents: personRelationships.filter(r =>
             (r.related_person_id === member.id && r.relationship_type === 'parent') ||
@@ -64,7 +54,7 @@ export function FamilyMemberDetails({ member, relationships, onClose, onEdit }: 
     };
 
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 animate-fade-in">
             <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
                 {/* Header */}
                 <div className="relative bg-gradient-to-br from-blue-50 to-purple-50 p-8 rounded-t-2xl border-b border-gray-200">
@@ -88,7 +78,7 @@ export function FamilyMemberDetails({ member, relationships, onClose, onEdit }: 
                         <p className="text-gray-600 mt-1">{member.role}</p>
                         {member.birth_date && (
                             <p className="text-sm text-gray-500 mt-2">
-                                {calculateAge(member.birth_date)} years old • Born {new Date(member.birth_date).toLocaleDateString()}
+                                {getAge(member.birth_date)} years old • Born {new Date(member.birth_date).toLocaleDateString()}
                             </p>
                         )}
                     </div>

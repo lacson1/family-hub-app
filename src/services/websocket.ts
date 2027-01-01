@@ -1,50 +1,42 @@
-const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:3001/ws';
+// The server that answers API calls also serves the WebSocket
+const WS_URL = import.meta.env.VITE_WS_URL ||
+    new URL('/ws', new URL(import.meta.env.VITE_API_URL || 'http://localhost:3001/api', window.location.href)).href.replace(/^http/, 'ws');
 
 type MessageHandler = (data: unknown) => void;
 
 interface WebSocketMessage {
     type: string;
     payload?: unknown;
-    userId?: string;
-    userName?: string;
 }
 
 class WebSocketClient {
     private ws: WebSocket | null = null;
     private reconnectAttempts = 0;
-    private maxReconnectAttempts = 10;
+    private shouldReconnect = false;
+    private reconnectTimer: number | null = null;
     private reconnectDelay = 1000; // Start with 1 second
     private maxReconnectDelay = 30000; // Max 30 seconds
     private messageHandlers: Map<string, Set<MessageHandler>> = new Map();
-    private userId: string | null = null;
-    private userName: string | null = null;
     private isConnecting = false;
     private pingInterval: number | null = null;
 
-    connect(userId: string, userName: string): void {
+    connect(): void {
         if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
-            console.log('WebSocket already connected or connecting');
             return;
         }
 
         if (this.isConnecting) {
-            console.log('Already attempting to connect');
             return;
         }
 
-        this.userId = userId;
-        this.userName = userName;
+        this.shouldReconnect = true;
         this.isConnecting = true;
 
         try {
-            const url = `${WS_URL}?userId=${encodeURIComponent(userId)}&userName=${encodeURIComponent(userName)}`;
-            this.ws = new WebSocket(url);
+            this.ws = new WebSocket(WS_URL);
 
             this.ws.onopen = () => {
-                console.log('✅ WebSocket connected');
                 this.isConnecting = false;
-                this.reconnectAttempts = 0;
-                this.reconnectDelay = 1000;
 
                 // Start ping to keep connection alive
                 this.startPing();
@@ -53,6 +45,8 @@ class WebSocketClient {
             this.ws.onmessage = (event) => {
                 try {
                     const message: WebSocketMessage = JSON.parse(event.data);
+                    // Only an accepted connection counts: a rejected one also opens before it is closed
+                    if (message.type === 'connected') this.reconnectAttempts = 0;
                     this.handleMessage(message);
                 } catch (error) {
                     console.error('Error parsing WebSocket message:', error);
@@ -65,7 +59,6 @@ class WebSocketClient {
             };
 
             this.ws.onclose = () => {
-                console.log('WebSocket disconnected');
                 this.isConnecting = false;
                 this.stopPing();
                 this.attemptReconnect();
@@ -80,20 +73,21 @@ class WebSocketClient {
     disconnect(): void {
         this.stopPing();
 
+        this.shouldReconnect = false;
+        if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
+        this.reconnectAttempts = 0;
+
         if (this.ws) {
+            this.ws.onopen = this.ws.onmessage = this.ws.onerror = this.ws.onclose = null;
             this.ws.close();
             this.ws = null;
         }
 
-        this.reconnectAttempts = this.maxReconnectAttempts; // Prevent auto-reconnect
         this.isConnecting = false;
     }
 
     private attemptReconnect(): void {
-        if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-            console.error('Max reconnection attempts reached');
-            return;
-        }
+        if (!this.shouldReconnect) return;
 
         this.reconnectAttempts++;
 
@@ -103,13 +97,7 @@ class WebSocketClient {
             this.maxReconnectDelay
         );
 
-        console.log(`Attempting to reconnect in ${Math.round(delay / 1000)}s (attempt ${this.reconnectAttempts})`);
-
-        setTimeout(() => {
-            if (this.userId && this.userName) {
-                this.connect(this.userId, this.userName);
-            }
-        }, delay);
+        this.reconnectTimer = window.setTimeout(() => this.connect(), delay);
     }
 
     private startPing(): void {
@@ -185,18 +173,3 @@ class WebSocketClient {
 
 // Export singleton instance
 export const wsClient = new WebSocketClient();
-
-// Convenience hooks for React components
-export const useWebSocketSubscription = (
-    eventType: string,
-    handler: MessageHandler
-): void => {
-    React.useEffect(() => {
-        const unsubscribe = wsClient.subscribe(eventType, handler);
-        return unsubscribe;
-    }, [eventType, handler]);
-};
-
-// Note: Import React at the top when using the hook
-import React from 'react';
-

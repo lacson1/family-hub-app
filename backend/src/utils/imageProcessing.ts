@@ -35,9 +35,6 @@ export const processImage = async (
     const dirname = path.dirname(inputPath);
 
     try {
-        // Get image metadata
-        const metadata = await sharp(inputPath).metadata();
-
         // Resize and optimize main image
         const optimizedPath = path.join(dirname, `${basename}-optimized.${format}`);
         await sharp(inputPath)

@@ -1,11 +1,15 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import pool from '../database/db';
+import { requireFamily, type FamilyRequest } from '../middleware/family';
 import { sendPushToUser } from '../services/pushNotifications';
 
 const router = Router();
 
+// Every route here is scoped to the caller's active family
+router.use(requireFamily);
+
 // Test endpoint to create sample notifications
-router.post('/create-test-notifications/:userId', async (req: Request, res: Response) => {
+router.post('/create-test-notifications/:userId', async (req: FamilyRequest, res: Response) => {
     try {
         const { userId } = req.params;
 
@@ -57,8 +61,8 @@ router.post('/create-test-notifications/:userId', async (req: Request, res: Resp
         const created = [];
         for (const notification of testNotifications) {
             const result = await pool.query(
-                'INSERT INTO notifications (user_id, title, message, type, category) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-                [notification.user_id, notification.title, notification.message, notification.type, notification.category]
+                'INSERT INTO notifications (user_id, title, message, type, category, family_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+                [notification.user_id, notification.title, notification.message, notification.type, notification.category, req.familyId]
             );
             created.push(result.rows[0]);
         }
@@ -75,12 +79,12 @@ router.post('/create-test-notifications/:userId', async (req: Request, res: Resp
 });
 
 // Test endpoint to send a push notification
-router.post('/send-test-push/:userId', async (req: Request, res: Response) => {
+router.post('/send-test-push/:userId', async (req: FamilyRequest, res: Response) => {
     try {
         const { userId } = req.params;
         const { title, message } = req.body;
 
-        const result = await sendPushToUser(userId, {
+        const result = await sendPushToUser(req.familyId, userId, {
             title: title || '🔔 Test Notification',
             body: message || 'This is a test push notification from Family Hub!',
             icon: '/icon-192.svg',
@@ -102,28 +106,28 @@ router.post('/send-test-push/:userId', async (req: Request, res: Response) => {
 });
 
 // Get notification stats for a user
-router.get('/stats/:userId', async (req: Request, res: Response) => {
+router.get('/stats/:userId', async (req: FamilyRequest, res: Response) => {
     try {
         const { userId } = req.params;
 
         const totalResult = await pool.query(
-            'SELECT COUNT(*) as total FROM notifications WHERE user_id = $1',
-            [userId]
+            'SELECT COUNT(*) as total FROM notifications WHERE family_id = $2 AND user_id = $1',
+            [userId, req.familyId]
         );
 
         const unreadResult = await pool.query(
-            'SELECT COUNT(*) as unread FROM notifications WHERE user_id = $1 AND read = FALSE',
-            [userId]
+            'SELECT COUNT(*) as unread FROM notifications WHERE family_id = $2 AND user_id = $1 AND read = FALSE',
+            [userId, req.familyId]
         );
 
         const byTypeResult = await pool.query(
-            'SELECT type, COUNT(*) as count FROM notifications WHERE user_id = $1 GROUP BY type',
-            [userId]
+            'SELECT type, COUNT(*) as count FROM notifications WHERE family_id = $2 AND user_id = $1 GROUP BY type',
+            [userId, req.familyId]
         );
 
         const byCategoryResult = await pool.query(
-            'SELECT category, COUNT(*) as count FROM notifications WHERE user_id = $1 GROUP BY category',
-            [userId]
+            'SELECT category, COUNT(*) as count FROM notifications WHERE family_id = $2 AND user_id = $1 GROUP BY category',
+            [userId, req.familyId]
         );
 
         res.json({
@@ -140,13 +144,13 @@ router.get('/stats/:userId', async (req: Request, res: Response) => {
 });
 
 // Clear all notifications for a user (for testing)
-router.delete('/clear-all/:userId', async (req: Request, res: Response) => {
+router.delete('/clear-all/:userId', async (req: FamilyRequest, res: Response) => {
     try {
         const { userId } = req.params;
 
         const result = await pool.query(
-            'DELETE FROM notifications WHERE user_id = $1 RETURNING *',
-            [userId]
+            'DELETE FROM notifications WHERE family_id = $2 AND user_id = $1 RETURNING *',
+            [userId, req.familyId]
         );
 
         res.json({

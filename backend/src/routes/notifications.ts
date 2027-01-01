@@ -1,8 +1,12 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { body, validationResult, query } from 'express-validator';
 import pool from '../database/db';
+import { requireFamily, type FamilyRequest } from '../middleware/family';
 
 const router = Router();
+
+// Every route here is scoped to the caller's active family
+router.use(requireFamily);
 
 // Get notifications for a user
 router.get(
@@ -11,13 +15,12 @@ router.get(
         query('user_id').optional().trim(),
         query('read').optional().isBoolean().toBoolean(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         try {
             const { user_id, read } = req.query;
 
-            let queryStr = 'SELECT * FROM notifications';
-            const conditions = [];
-            const params = [];
+            const conditions = ['family_id = $1'];
+            const params: unknown[] = [req.familyId];
 
             if (user_id) {
                 params.push(user_id);
@@ -29,13 +32,10 @@ router.get(
                 conditions.push(`read = $${params.length}`);
             }
 
-            if (conditions.length > 0) {
-                queryStr += ` WHERE ${conditions.join(' AND ')}`;
-            }
-
-            queryStr += ' ORDER BY created_at DESC';
-
-            const result = await pool.query(queryStr, params);
+            const result = await pool.query(
+                `SELECT * FROM notifications WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC`,
+                params
+            );
             res.json(result.rows);
         } catch (error) {
             console.error('Error fetching notifications:', error);
@@ -45,10 +45,10 @@ router.get(
 );
 
 // Get single notification
-router.get('/:id', async (req: Request, res: Response) => {
+router.get('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const result = await pool.query('SELECT * FROM notifications WHERE id = $1', [id]);
+        const result = await pool.query('SELECT * FROM notifications WHERE id = $1 AND family_id = $2', [id, req.familyId]);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Notification not found' });
@@ -73,7 +73,7 @@ router.post(
         body('action_url').optional().trim(),
         body('related_id').optional().trim(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -82,8 +82,8 @@ router.post(
         try {
             const { user_id, title, message, type, category, action_url, related_id } = req.body;
             const result = await pool.query(
-                'INSERT INTO notifications (user_id, title, message, type, category, action_url, related_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
-                [user_id, title, message, type, category, action_url || null, related_id || null]
+                'INSERT INTO notifications (user_id, title, message, type, category, action_url, related_id, family_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *',
+                [user_id, title, message, type, category, action_url || null, related_id || null, req.familyId]
             );
             res.status(201).json(result.rows[0]);
         } catch (error) {
@@ -94,12 +94,12 @@ router.post(
 );
 
 // Mark notification as read
-router.put('/:id/read', async (req: Request, res: Response) => {
+router.put('/:id/read', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
         const result = await pool.query(
-            'UPDATE notifications SET read = TRUE WHERE id = $1 RETURNING *',
-            [id]
+            'UPDATE notifications SET read = TRUE WHERE id = $1 AND family_id = $2 RETURNING *',
+            [id, req.familyId]
         );
 
         if (result.rows.length === 0) {
@@ -114,10 +114,10 @@ router.put('/:id/read', async (req: Request, res: Response) => {
 });
 
 // Delete notification
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const result = await pool.query('DELETE FROM notifications WHERE id = $1 RETURNING *', [id]);
+        const result = await pool.query('DELETE FROM notifications WHERE id = $1 AND family_id = $2 RETURNING *', [id, req.familyId]);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Notification not found' });

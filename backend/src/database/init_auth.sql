@@ -12,8 +12,4 @@ CREATE TABLE IF NOT EXISTS users (
 -- Create index on email for faster lookups
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 
--- Insert demo user (only if it doesn't exist)
-INSERT INTO users (name, email, password, created_at)
-VALUES ('Demo User', 'demo@familyhub.com', 'demo123', NOW())
-ON CONFLICT (email) DO NOTHING;
-
+-- The demo user is seeded by init.ts, which hashes the password

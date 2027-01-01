@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
+import { csrfHeader } from '../services/api'
 
 interface User {
     id: string
@@ -128,7 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const signOut = () => {
         const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api'
-        fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST', credentials: 'include' }).finally(() => {
+        fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST', credentials: 'include', headers: csrfHeader() }).finally(() => {
             setUser(null)
             localStorage.removeItem('familyHubUser')
         })

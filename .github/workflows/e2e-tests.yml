@@ -9,7 +9,20 @@ on:
 jobs:
   test:
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    # Playwright 1.56 doesn't support the Ubuntu 26.04 that ubuntu-latest points to
+    runs-on: ubuntu-24.04
+
+    strategy:
+      # A failure in one browser says nothing about the others
+      fail-fast: false
+      matrix:
+        include:
+          - { project: chromium, browser: chromium }
+          - { project: firefox, browser: firefox }
+          - { project: webkit, browser: webkit }
+          - { project: Mobile Chrome, browser: chromium }
+          - { project: Mobile Safari, browser: webkit }
+          - { project: vrt-chromium, browser: chromium }
 
     services:
       postgres:
@@ -40,7 +53,7 @@ jobs:
         run: npm ci
 
       - name: Install Playwright Browsers
-        run: npx playwright install --with-deps
+        run: npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Install backend dependencies
         run: cd backend && npm ci
@@ -55,6 +68,9 @@ jobs:
           sleep 10
         env:
           NODE_ENV: test
+          JWT_SECRET: test-secret
+          JWT_REFRESH_SECRET: test-refresh-secret
+          RATE_LIMIT_PER_MINUTE: 100000
 
       - name: Build frontend
         run: npm run build
@@ -73,7 +89,7 @@ jobs:
           EOF
 
       - name: Run Playwright tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --project="${{ matrix.project }}"
         env:
           CI: true
 
@@ -81,7 +97,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playwright-report
+          name: playwright-report (${{ matrix.project }})
           path: playwright-report/
           retention-days: 30
 
@@ -89,7 +105,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-results
+          name: test-results (${{ matrix.project }})
           path: test-results/
           retention-days: 30
 
@@ -97,7 +113,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: screenshots
+          name: screenshots (${{ matrix.project }})
           path: test-results/**/*.png
           retention-days: 30
 
@@ -105,6 +121,6 @@ jobs:
         uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: videos
+          name: videos (${{ matrix.project }})
           path: test-results/**/*.webm
           retention-days: 30

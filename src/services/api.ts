@@ -113,35 +113,34 @@ interface Meal {
 }
 
 // Generic fetch wrapper
-const fetchAPI = async (endpoint: string, options: RequestInit = {}) => {
+const request = async (endpoint: string, options: RequestInit = {}) => {
     const isUnsafe = ['POST', 'PUT', 'PATCH', 'DELETE'].includes((options.method || 'GET').toUpperCase());
-    const csrfToken = isUnsafe ? getCookie('csrfToken') : undefined;
-    const activeFamilyId = getCookie('activeFamilyId');
-    let response = await fetch(`${API_BASE_URL}${endpoint}`, {
-        headers: {
-            'Content-Type': 'application/json',
-            ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
-            ...(activeFamilyId ? { 'X-Family-Id': activeFamilyId } : {}),
-            ...options.headers,
-        },
-        credentials: 'include',
-        ...options,
-    });
+    // Uploaded files are served next to the API rather than under it
+    const baseUrl = endpoint.startsWith('/uploads/') ? API_BASE_URL.replace(/\/api\/?$/, '') : API_BASE_URL;
+    // Cookies are read on each attempt because refreshing the session rotates the CSRF token
+    const send = () => {
+        const activeFamilyId = getCookie('activeFamilyId');
+        return fetch(`${baseUrl}${endpoint}`, {
+            credentials: 'include',
+            ...options,
+            headers: {
+                // For FormData the browser sets the multipart content type itself
+                ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+                ...(isUnsafe ? csrfHeader() : {}),
+                ...(activeFamilyId ? { 'X-Family-Id': activeFamilyId } : {}),
+                ...options.headers,
+            },
+        });
+    };
+    let response = await send();
     // If unauthorized, try refreshing once
     if (response.status === 401 && endpoint !== '/auth/refresh') {
         try {
             await fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
-            response = await fetch(`${API_BASE_URL}${endpoint}`, {
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
-                    ...(activeFamilyId ? { 'X-Family-Id': activeFamilyId } : {}),
-                    ...options.headers,
-                },
-                credentials: 'include',
-                ...options,
-            });
-        } catch {}
+            response = await send();
+        } catch {
+            // The first response is reported below
+        }
     }
 
     if (!response.ok) {
@@ -149,17 +148,46 @@ const fetchAPI = async (endpoint: string, options: RequestInit = {}) => {
         throw new Error(error.error || error.message || 'Request failed');
     }
 
-    return response.json();
+    return response;
+};
+
+const fetchAPI = async (endpoint: string, options: RequestInit = {}) => (await request(endpoint, options)).json();
+
+// Uploaded files are private, so they are fetched with the session instead of being linked to
+export const fetchFile = async (url: string) =>
+    (await request(url.split('/').map(encodeURIComponent).join('/'))).blob();
+
+const saveBlob = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(url);
+};
+
+export const downloadFile = async (url: string, name: string) => saveBlob(await fetchFile(url), name);
+
+export const uploadProfilePhoto = async (file: File): Promise<string> => {
+    const formData = new FormData();
+    formData.append('profile-photo', file);
+    const { files } = await fetchAPI('/upload/profile-photo', { method: 'POST', body: formData });
+    return files.medium;
 };
 
 // Export for use in other services like dashboard and analytics
 export const apiClient = fetchAPI;
 
-// Helper: read cookie value (for CSRF token)
 function getCookie(name: string): string | undefined {
-    const match = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/[.$?*|{}()\[\]\\\/\+^]/g, '\\$&') + '=([^;]*)'));
-    return match ? decodeURIComponent(match[1]) : undefined;
+    const cookie = document.cookie.split('; ').find(c => c.startsWith(`${name}=`));
+    return cookie && decodeURIComponent(cookie.slice(name.length + 1));
 }
+
+// The header the backend requires on every request that changes something
+export const csrfHeader = (): Record<string, string> => {
+    const token = getCookie('csrfToken');
+    return token ? { 'X-CSRF-Token': token } : {};
+};
 
 // Tasks API
 export const tasksAPI = {
@@ -205,22 +233,12 @@ export const eventsAPI = {
             body: JSON.stringify(datetime),
         }),
     delete: (id: string) => fetchAPI(`/events/${id}`, { method: 'DELETE' }),
-    uploadAttachment: async (eventId: string, file: File, uploadedBy: string) => {
+    uploadAttachment: async (eventId: string, file: File, uploadedBy: string): Promise<EventAttachment> => {
         const formData = new FormData();
         formData.append('file', file);
         formData.append('uploaded_by', uploadedBy);
 
-        const response = await fetch(`${API_BASE_URL}/events/${eventId}/attachments`, {
-            method: 'POST',
-            body: formData,
-        });
-
-        if (!response.ok) {
-            const error = await response.json().catch(() => ({ error: 'Failed to upload attachment' }));
-            throw new Error(error.error || 'Failed to upload attachment');
-        }
-
-        return response.json();
+        return fetchAPI(`/events/${eventId}/attachments`, { method: 'POST', body: formData });
     },
     deleteAttachment: (eventId: string, attachmentId: string) =>
         fetchAPI(`/events/${eventId}/attachments/${attachmentId}`, { method: 'DELETE' }),
@@ -361,11 +379,13 @@ export const transactionsAPI = {
         return fetchAPI(`/transactions${params.toString() ? '?' + params.toString() : ''}`);
     },
     getOne: (id: string) => fetchAPI(`/transactions/${id}`),
-    exportCSV: (startDate?: string, endDate?: string) => {
+    exportCSV: async (startDate?: string, endDate?: string) => {
         const params = new URLSearchParams();
         if (startDate) params.append('start_date', startDate);
         if (endDate) params.append('end_date', endDate);
-        window.location.href = `${import.meta.env.VITE_API_URL || 'http://localhost:3001/api'}/transactions/export/csv${params.toString() ? '?' + params.toString() : ''}`;
+        // Fetched rather than navigated to, so the active family is sent along
+        const response = await request(`/transactions/export/csv${params.toString() ? '?' + params.toString() : ''}`);
+        saveBlob(await response.blob(), 'transactions.csv');
     },
     getSummary: (startDate?: string, endDate?: string) => {
         const params = new URLSearchParams();

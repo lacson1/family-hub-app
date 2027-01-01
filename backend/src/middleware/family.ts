@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from 'express';
+import { Response, NextFunction } from 'express';
 import pool from '../database/db';
 import { AuthenticatedRequest } from './auth';
 
@@ -10,7 +10,8 @@ export const requireFamily = async (req: FamilyRequest, res: Response, next: Nex
     try {
         if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
 
-        const activeFamilyId = req.cookies?.activeFamilyId || (req.headers['x-family-id'] as string | undefined);
+        // The header is what the client is showing right now; the cookie may be left over from an earlier session
+        const activeFamilyId = (req.headers['x-family-id'] as string | undefined) || req.cookies?.activeFamilyId;
         if (!activeFamilyId) return res.status(400).json({ error: 'Active family not selected' });
 
         // Verify membership

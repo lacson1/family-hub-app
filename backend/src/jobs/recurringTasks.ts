@@ -88,8 +88,8 @@ const generateRecurringTaskInstances = async (): Promise<void> => {
                 if (exists.rows.length === 0) {
                     await pool.query(
                         `INSERT INTO tasks 
-                        (title, assigned_to, due_date, priority, completed, parent_task_id, recurring_rule)
-                        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+                        (title, assigned_to, due_date, priority, completed, parent_task_id, recurring_rule, family_id)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
                         [
                             instance.title,
                             instance.assigned_to,
@@ -97,7 +97,8 @@ const generateRecurringTaskInstances = async (): Promise<void> => {
                             instance.priority,
                             false,
                             parentTask.id,
-                            JSON.stringify(rule)
+                            JSON.stringify(rule),
+                            parentTask.family_id
                         ]
                     );
                     console.log(`Created recurring task instance: ${instance.title} on ${instance.due_date}`);
@@ -188,8 +189,8 @@ const generateRecurringEventInstances = async (): Promise<void> => {
                 if (exists.rows.length === 0) {
                     await pool.query(
                         `INSERT INTO events 
-                        (title, date, time, type, description, parent_event_id, recurring_rule)
-                        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+                        (title, date, time, type, description, parent_event_id, recurring_rule, family_id)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
                         [
                             instance.title,
                             instance.date,
@@ -197,7 +198,8 @@ const generateRecurringEventInstances = async (): Promise<void> => {
                             instance.type,
                             instance.description,
                             parentEvent.id,
-                            JSON.stringify(rule)
+                            JSON.stringify(rule),
+                            parentEvent.family_id
                         ]
                     );
                     console.log(`Created recurring event instance: ${instance.title} on ${instance.date}`);
@@ -211,6 +213,7 @@ const generateRecurringEventInstances = async (): Promise<void> => {
 
 // Helper function to create recurring task
 export const createRecurringTask = async (
+    familyId: string,
     title: string,
     assignedTo: string,
     dueDate: string,
@@ -221,10 +224,10 @@ export const createRecurringTask = async (
         // Create parent task
         const result = await pool.query(
             `INSERT INTO tasks 
-            (title, assigned_to, due_date, priority, completed, recurring_rule)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            (title, assigned_to, due_date, priority, completed, recurring_rule, family_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             RETURNING id`,
-            [title, assignedTo, dueDate, priority, false, JSON.stringify(rule)]
+            [title, assignedTo, dueDate, priority, false, JSON.stringify(rule), familyId]
         );
 
         const parentId = result.rows[0].id;
@@ -241,6 +244,7 @@ export const createRecurringTask = async (
 
 // Helper function to create recurring event
 export const createRecurringEvent = async (
+    familyId: string,
     title: string,
     date: string,
     time: string,
@@ -252,10 +256,10 @@ export const createRecurringEvent = async (
         // Create parent event
         const result = await pool.query(
             `INSERT INTO events 
-            (title, date, time, type, description, recurring_rule)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            (title, date, time, type, description, recurring_rule, family_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             RETURNING id`,
-            [title, date, time, type, description, JSON.stringify(rule)]
+            [title, date, time, type, description, JSON.stringify(rule), familyId]
         );
 
         const parentId = result.rows[0].id;

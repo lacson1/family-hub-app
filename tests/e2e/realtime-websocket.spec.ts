@@ -1,492 +1,244 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Browser, type Page } from '@playwright/test';
+import { API_BASE_URL } from '../utils/api-helpers';
+import { createTestUser, expectOnPage, login, navigateTo } from '../utils/auth-helpers';
+import { daysFromNow, getDialog, submitDialog, unique } from '../utils/ui-helpers';
+import { MealsPage } from '../page-objects/MealsPage';
+import { ShoppingPage } from '../page-objects/ShoppingPage';
+import { TasksPage } from '../page-objects/TasksPage';
+import { faker } from '@faker-js/faker';
 
 /**
- * Dedicated E2E tests for Real-time WebSocket functionality
- * 
- * Tests:
- * - WebSocket connection establishment
- * - Authentication over WebSocket
- * - Real-time task updates
- * - Real-time shopping updates
- * - Real-time meal updates
- * - Activity log broadcasting
- * - Connection recovery/reconnection
- * - Multi-user scenarios
+ * E2E tests for the WebSocket that tells open pages what changed in their family
  */
+
+interface Message {
+    type: string;
+    payload?: { action?: string };
+}
+
+/** Log in, recording every message the page's WebSockets exchange */
+async function loginRecording(page: Page, user?: Parameters<typeof login>[1]) {
+    const log = { sockets: 0, sent: [] as Message[], received: [] as Message[] };
+    page.on('websocket', ws => {
+        if (!new URL(ws.url()).pathname.endsWith('/ws')) return; // Vite has one too
+        log.sockets++;
+        ws.on('framesent', frame => log.sent.push(JSON.parse(String(frame.payload))));
+        ws.on('framereceived', frame => log.received.push(JSON.parse(String(frame.payload))));
+    });
+    await login(page, user);
+    await expect.poll(() => log.received.map(message => message.type)).toContain('connected');
+    return log;
+}
+
+const newPage = async (browser: Browser) => (await browser.newContext()).newPage();
 
 test.describe('WebSocket Connection', () => {
     test('should establish WebSocket connection on page load', async ({ page }) => {
-        // Monitor WebSocket connections
-        const wsConnections: unknown[] = [];
-
-        page.on('websocket', ws => {
-            wsConnections.push(ws);
-            console.log('WebSocket connection opened:', ws.url());
-
-            ws.on('close', () => console.log('WebSocket closed'));
-            ws.on('framereceived', frame => {
-                try {
-                    const data = JSON.parse(frame.payload as string);
-                    console.log('WebSocket received:', data.type);
-                } catch {
-                    // Non-JSON frame
-                }
-            });
-        });
-
-        await page.goto('/');
-        await page.waitForTimeout(3000);
-
-        // Should have at least one WebSocket connection
-        expect(wsConnections.length).toBeGreaterThan(0);
-
-        // Verify WebSocket URL
-        const wsUrl = (wsConnections[0] as { url: () => string }).url();
-        expect(wsUrl).toContain('ws://');
-        expect(wsUrl).toContain('/ws');
+        const log = await loginRecording(page);
+        await page.reload();
+        await expect.poll(() => log.received.filter(message => message.type === 'connected').length).toBeGreaterThan(1);
     });
 
-    test('should authenticate over WebSocket', async ({ page }) => {
-        let authSuccessReceived = false;
-
-        page.on('websocket', ws => {
-            ws.on('framereceived', frame => {
-                try {
-                    const data = JSON.parse(frame.payload as string);
-                    if (data.type === 'auth_success') {
-                        authSuccessReceived = true;
-                        console.log('Auth success received');
-                    }
-                } catch {
-                    // Ignore
-                }
-            });
-        });
-
+    test('should reject a WebSocket without a login', async ({ page }) => {
         await page.goto('/');
-        await page.waitForTimeout(3000);
-
-        // If app sends auth, should receive auth_success
-        // (This depends on your implementation)
-        console.log('Auth success received:', authSuccessReceived);
+        const url = new URL('/ws', API_BASE_URL).href.replace(/^http/, 'ws');
+        const messages = await page.evaluate(address => new Promise<string[]>(resolve => {
+            const received: string[] = [];
+            const ws = new WebSocket(address);
+            ws.onmessage = event => received.push(JSON.parse(event.data).type);
+            ws.onclose = () => resolve(received);
+        }), url);
+        expect(messages).not.toContain('connected');
     });
 
     test('should handle WebSocket reconnection', async ({ page }) => {
-        let connectionCount = 0;
-
-        page.on('websocket', () => {
-            connectionCount++;
-            console.log(`WebSocket connection #${connectionCount}`);
+        // Drop the first connection from the server's side
+        let connections = 0;
+        await page.routeWebSocket(/\/ws$/, ws => {
+            connections++;
+            if (connections === 1) ws.close();
+            else ws.connectToServer();
         });
+        await login(page);
+        await expect.poll(() => connections, { timeout: 10000 }).toBeGreaterThan(1);
+    });
 
-        await page.goto('/');
-        await page.waitForTimeout(2000);
+    test('should catch up on changes made while disconnected', async ({ page, browser }) => {
+        const title = unique('Missed task');
+        let connections = 0;
+        let drop = () => { };
+        let reconnect = () => { };
+        const backOnline = new Promise<void>(resolve => { reconnect = resolve; });
+        await page.routeWebSocket(/\/ws$/, async ws => {
+            connections++;
+            if (connections > 1) await backOnline;
+            const server = ws.connectToServer();
+            drop = () => { server.close(); ws.close(); };
+        });
+        await login(page);
+        await navigateTo(page, 'Tasks');
+        await expect.poll(() => connections).toBeGreaterThan(0);
 
-        const initialConnections = connectionCount;
+        const before = connections;
+        drop();
+        await expect.poll(() => connections, { timeout: 10000 }).toBeGreaterThan(before);
 
-        // Simulate network interruption
-        await page.context().setOffline(true);
-        await page.waitForTimeout(2000);
+        const other = await newPage(browser);
+        await login(other);
+        const tasks = new TasksPage(other);
+        await tasks.goto();
+        await tasks.addTask({ title });
+        await new TasksPage(page).expectTaskNotVisible(title);
 
-        // Restore network
-        await page.context().setOffline(false);
-        await page.waitForTimeout(5000); // Wait for reconnection
-
-        // Should have reconnected (new connection)
-        expect(connectionCount).toBeGreaterThanOrEqual(initialConnections);
+        reconnect();
+        await expect(new TasksPage(page).getTask(title)).toBeVisible({ timeout: 10000 });
+        await other.context().close();
     });
 });
 
-test.describe('Real-time Task Updates', () => {
-    test('should broadcast task creation to other users', async ({ browser }) => {
-        // Create two browser contexts (simulating two users)
-        const context1 = await browser.newContext();
-        const context2 = await browser.newContext();
+test.describe('Real-time Updates', () => {
+    let page1: Page;
+    let page2: Page;
+    let received: Message[];
 
-        const page1 = await context1.newPage();
-        const page2 = await context2.newPage();
-
-        let page2ReceivedUpdate = false;
-
-        // Monitor WebSocket on page2
-        page2.on('websocket', ws => {
-            ws.on('framereceived', frame => {
-                try {
-                    const data = JSON.parse(frame.payload as string);
-                    if (data.type === 'task_update' && data.action === 'create') {
-                        page2ReceivedUpdate = true;
-                        console.log('Page 2 received task update:', data);
-                    }
-                } catch {
-                    // Ignore
-                }
-            });
-        });
-
-        // Load both pages
-        await page1.goto('/');
-        await page2.goto('/');
-        await page1.waitForTimeout(3000);
-        await page2.waitForTimeout(3000);
-
-        // Create task on page1
-        await page1.click('[data-testid="add-task-button"]').catch(() => {
-            page1.click('button:has-text("Add Task")');
-        });
-
-        await page1.waitForTimeout(500);
-        await page1.fill('[data-testid="task-title"]', 'WebSocket broadcast test task');
-        await page1.click('button[type="submit"]');
-
-        // Wait for broadcast
-        await page2.waitForTimeout(3000);
-
-        // Verify page2 received the update
-        console.log('Page 2 received update:', page2ReceivedUpdate);
-
-        // Cleanup
-        await context1.close();
-        await context2.close();
+    test.beforeEach(async ({ browser }) => {
+        page1 = await newPage(browser);
+        page2 = await newPage(browser);
+        await login(page1);
+        ({ received } = await loginRecording(page2));
     });
 
-    test('should broadcast task completion', async ({ browser }) => {
-        const context1 = await browser.newContext();
-        const context2 = await browser.newContext();
+    test.afterEach(async () => {
+        await page1.context().close();
+        await page2.context().close();
+    });
 
-        const page1 = await context1.newPage();
-        const page2 = await context2.newPage();
+    test('should broadcast task creation and completion to other pages', async () => {
+        const [tasks1, tasks2] = [new TasksPage(page1), new TasksPage(page2)];
+        const title = unique('Shared task');
+        await tasks1.goto();
+        await tasks2.goto();
 
-        let completionReceived = false;
+        await tasks1.addTask({ title });
+        await tasks2.expectTaskVisible(title);
+        expect(received).toContainEqual(expect.objectContaining({ type: 'task_update', payload: expect.objectContaining({ action: 'created' }) }));
 
-        page2.on('websocket', ws => {
-            ws.on('framereceived', frame => {
-                try {
-                    const data = JSON.parse(frame.payload as string);
-                    if (data.type === 'task_update' && data.action === 'complete') {
-                        completionReceived = true;
-                        console.log('Task completion received on page 2');
-                    }
-                } catch {
-                    // Ignore
-                }
-            });
+        await tasks1.completeTask(title);
+        await tasks2.expectTaskCompleted(title);
+
+        await tasks1.deleteTask(title);
+        await tasks2.expectTaskNotVisible(title);
+    });
+
+    test('should broadcast shopping list changes', async () => {
+        const [shopping1, shopping2] = [new ShoppingPage(page1), new ShoppingPage(page2)];
+        const name = unique('Shared item');
+        await shopping1.goto();
+        await shopping2.goto();
+
+        await shopping1.addItem({ name, quantity: '1' });
+        await shopping2.expectItemVisible(name);
+        await shopping1.markAsPurchased(name);
+        await shopping2.expectItemPurchased(name);
+    });
+
+    test('should broadcast meal additions', async () => {
+        const [meals1, meals2] = [new MealsPage(page1), new MealsPage(page2)];
+        const name = unique('Shared meal');
+        await meals1.goto();
+        await meals2.goto();
+
+        await meals1.addMeal({ name, type: 'dinner', date: daysFromNow(0) });
+        await meals2.expectMealVisible(name);
+    });
+
+    test('should broadcast messages', async () => {
+        const content = unique('Shared message');
+        await navigateTo(page2, 'Messages');
+        await navigateTo(page1, 'Messages');
+
+        await page1.locator('main').getByRole('button', { name: /(New|Send) Message/ }).first().click();
+        await getDialog(page1).getByLabel('Select message recipient').selectOption({ index: 1 });
+        await getDialog(page1).getByLabel('Message content').fill(content);
+        await submitDialog(page1);
+
+        await expect(page2.locator('main').getByText(content).first()).toBeVisible();
+
+        // The dashboard shows it too, and opens the conversation
+        await navigateTo(page2, 'Dashboard');
+        await page2.locator('main').getByRole('button', { name: content }).click();
+        await expectOnPage(page2, 'Messages');
+        await expect(page2.locator('main').getByText(content)).toBeVisible();
+    });
+
+    test('should broadcast activity to all users', async () => {
+        const description = unique('Activity');
+        const { cookies } = await page1.context().storageState();
+        const response = await page1.request.post(`${API_BASE_URL}/activity-log`, {
+            headers: { 'X-CSRF-Token': cookies.find(cookie => cookie.name === 'csrfToken')!.value },
+            data: { user_id: 'test-user', action_type: 'create', entity_type: 'task', description },
         });
-
-        await page1.goto('/');
-        await page2.goto('/');
-        await page1.waitForTimeout(2000);
-        await page2.waitForTimeout(2000);
-
-        // Complete a task on page1 (assuming there's at least one task)
-        const completeButton = page1.locator('[data-testid^="complete-task"]').first();
-
-        if (await completeButton.isVisible({ timeout: 2000 }).catch(() => false)) {
-            await completeButton.click();
-            await page2.waitForTimeout(2000);
-
-            console.log('Completion broadcasted:', completionReceived);
-        }
-
-        await context1.close();
-        await context2.close();
+        expect(response.status()).toBe(201);
+        await expect.poll(() => received.some(message =>
+            message.type === 'activity_log' && JSON.stringify(message).includes(description))).toBe(true);
     });
 });
 
-test.describe('Real-time Shopping Updates', () => {
-    test('should broadcast shopping list changes', async ({ browser }) => {
-        const context1 = await browser.newContext();
-        const context2 = await browser.newContext();
+test.describe('Family Isolation', () => {
+    test('should not broadcast to other families', async ({ page, browser }) => {
+        const outsider = { name: 'Outsider', email: `${faker.string.uuid()}@example.com`, password: 'TestPassword123!' };
+        await createTestUser(outsider);
+        const other = await newPage(browser);
+        const outside = await loginRecording(other, outsider);
+        const inside = await loginRecording(page);
 
-        const page1 = await context1.newPage();
-        const page2 = await context2.newPage();
+        const shopping = new ShoppingPage(page);
+        await shopping.goto();
+        await shopping.addItem({ name: unique('Private item'), quantity: '1' });
+        await expect.poll(() => inside.received.some(message => message.type === 'shopping_update')).toBe(true);
 
-        let shoppingUpdateReceived = false;
-
-        page2.on('websocket', ws => {
-            ws.on('framereceived', frame => {
-                try {
-                    const data = JSON.parse(frame.payload as string);
-                    if (data.type === 'shopping_update') {
-                        shoppingUpdateReceived = true;
-                        console.log('Shopping update received:', data);
-                    }
-                } catch {
-                    // Ignore
-                }
-            });
-        });
-
-        await page1.goto('/');
-        await page2.goto('/');
-        await page1.waitForTimeout(2000);
-
-        // Add shopping item on page1
-        await page1.click('[data-testid="nav-shopping"]').catch(() => {
-            page1.click('text=Shopping');
-        });
-
-        await page1.waitForTimeout(500);
-
-        await page1.click('[data-testid="add-shopping-item"]').catch(() => {
-            console.log('Shopping add button may have different selector');
-        });
-
-        await page2.waitForTimeout(2000);
-
-        console.log('Shopping update received:', shoppingUpdateReceived);
-
-        await context1.close();
-        await context2.close();
-    });
-});
-
-test.describe('Real-time Meal Updates', () => {
-    test('should broadcast meal additions', async ({ browser }) => {
-        const context1 = await browser.newContext();
-        const context2 = await browser.newContext();
-
-        const page1 = await context1.newPage();
-        const page2 = await context2.newPage();
-
-        let mealUpdateReceived = false;
-
-        page2.on('websocket', ws => {
-            ws.on('framereceived', frame => {
-                try {
-                    const data = JSON.parse(frame.payload as string);
-                    if (data.type === 'meal_update') {
-                        mealUpdateReceived = true;
-                        console.log('Meal update received:', data);
-                    }
-                } catch {
-                    // Ignore
-                }
-            });
-        });
-
-        await page1.goto('/');
-        await page2.goto('/');
-        await page1.waitForTimeout(2000);
-
-        // Add meal on page1
-        await page1.click('[data-testid="nav-meals"]').catch(() => {
-            page1.click('text=Meals');
-        });
-
-        await page1.waitForTimeout(500);
-
-        await page1.click('[data-testid="add-meal-button"]').catch(() => {
-            console.log('Meal add button may differ');
-        });
-
-        await page2.waitForTimeout(2000);
-
-        console.log('Meal update received:', mealUpdateReceived);
-
-        await context1.close();
-        await context2.close();
-    });
-});
-
-test.describe('Activity Log Broadcasting', () => {
-    test('should broadcast activity to all users', async ({ browser }) => {
-        const context1 = await browser.newContext();
-        const context2 = await browser.newContext();
-
-        const page1 = await context1.newPage();
-        const page2 = await context2.newPage();
-
-        let activityReceived = false;
-
-        page2.on('websocket', ws => {
-            ws.on('framereceived', frame => {
-                try {
-                    const data = JSON.parse(frame.payload as string);
-                    if (data.type === 'activity_log') {
-                        activityReceived = true;
-                        console.log('Activity log received:', data);
-                    }
-                } catch {
-                    // Ignore
-                }
-            });
-        });
-
-        await page1.goto('/');
-        await page2.goto('/');
-        await page1.waitForTimeout(2000);
-
-        // Perform any action on page1 that logs activity
-        await page1.click('[data-testid="add-task-button"]').catch(() => {
-            page1.click('button:has-text("Add Task")');
-        });
-
-        await page1.waitForTimeout(500);
-        await page1.fill('[data-testid="task-title"]', 'Activity test');
-        await page1.click('button[type="submit"]');
-
-        await page2.waitForTimeout(2000);
-
-        console.log('Activity broadcasted:', activityReceived);
-
-        await context1.close();
-        await context2.close();
+        // A change of its own is the next thing the other family hears of
+        const family = new ShoppingPage(other);
+        await family.goto();
+        await family.addItem({ name: 'Own item', quantity: '1' });
+        await expect.poll(() => outside.received.filter(message => message.type === 'shopping_update').length).toBe(1);
+        await other.context().close();
     });
 });
 
 test.describe('WebSocket Heartbeat', () => {
     test('should maintain connection with heartbeat', async ({ page }) => {
-        const pings: number[] = [];
-        const pongs: number[] = [];
+        test.setTimeout(120000);
+        const log = await loginRecording(page);
+        const count = (messages: Message[], type: string) => messages.filter(message => message.type === type).length;
 
-        page.on('websocket', ws => {
-            ws.on('framesent', frame => {
-                if (frame.payload === 'ping' || frame.payload.includes('ping')) {
-                    pings.push(Date.now());
-                    console.log('Ping sent');
-                }
-            });
-
-            ws.on('framereceived', frame => {
-                try {
-                    const data = JSON.parse(frame.payload as string);
-                    if (data.type === 'pong') {
-                        pongs.push(Date.now());
-                        console.log('Pong received');
-                    }
-                } catch {
-                    // Ignore
-                }
-            });
-        });
-
-        await page.goto('/');
-
-        // Wait for several heartbeat intervals (assuming 30s interval)
-        await page.waitForTimeout(65000); // Wait 65 seconds
-
-        console.log('Pings sent:', pings.length);
-        console.log('Pongs received:', pongs.length);
-
-        // Should have sent at least 2 pings in 65 seconds
-        expect(pings.length).toBeGreaterThanOrEqual(2);
-    });
-});
-
-test.describe('Message Notifications', () => {
-    test('should broadcast message notifications', async ({ browser }) => {
-        const context1 = await browser.newContext();
-        const context2 = await browser.newContext();
-
-        const page1 = await context1.newPage();
-        const page2 = await context2.newPage();
-
-        let messageNotificationReceived = false;
-
-        page2.on('websocket', ws => {
-            ws.on('framereceived', frame => {
-                try {
-                    const data = JSON.parse(frame.payload as string);
-                    if (data.type === 'message_notification') {
-                        messageNotificationReceived = true;
-                        console.log('Message notification received:', data);
-                    }
-                } catch {
-                    // Ignore
-                }
-            });
-        });
-
-        await page1.goto('/');
-        await page2.goto('/');
-        await page1.waitForTimeout(2000);
-
-        // Send message on page1
-        await page1.click('[data-testid="nav-messages"]').catch(() => {
-            page1.click('text=Messages');
-        });
-
-        await page1.waitForTimeout(500);
-
-        await page1.fill('[data-testid="message-input"]', 'WebSocket test message').catch(() => {
-            console.log('Message input may have different selector');
-        });
-
-        await page1.click('[data-testid="send-message"]').catch(() => {
-            page1.click('button:has-text("Send")');
-        });
-
-        await page2.waitForTimeout(2000);
-
-        console.log('Message notification received:', messageNotificationReceived);
-
-        await context1.close();
-        await context2.close();
+        // The app pings every 25 seconds
+        await expect.poll(() => count(log.sent, 'ping'), { timeout: 70000 }).toBeGreaterThanOrEqual(2);
+        await expect.poll(() => count(log.received, 'pong')).toBeGreaterThanOrEqual(2);
+        expect(log.sockets).toBeLessThanOrEqual(2); // StrictMode connects twice in development
     });
 });
 
 test.describe('Performance and Scalability', () => {
-    test('should handle multiple rapid updates', async ({ page }) => {
-        const updates: unknown[] = [];
+    test('should handle multiple rapid updates', async ({ page, browser }) => {
+        const sender = await newPage(browser);
+        await login(sender);
+        const { received } = await loginRecording(page);
+        const tasks = new TasksPage(page);
+        await tasks.goto();
 
-        page.on('websocket', ws => {
-            ws.on('framereceived', frame => {
-                try {
-                    const data = JSON.parse(frame.payload as string);
-                    if (data.type && data.type.includes('_update')) {
-                        updates.push(data);
-                    }
-                } catch {
-                    // Ignore
-                }
+        const { cookies } = await sender.context().storageState();
+        const title = unique('Rapid');
+        await Promise.all([1, 2, 3, 4, 5].map(async i => {
+            const response = await sender.request.post(`${API_BASE_URL}/tasks`, {
+                headers: { 'X-CSRF-Token': cookies.find(cookie => cookie.name === 'csrfToken')!.value },
+                data: { title: `${title} ${i}`, assigned_to: 'Test User', due_date: daysFromNow(1), priority: 'low' },
             });
-        });
+            expect(response.status()).toBe(201);
+        }));
 
-        await page.goto('/');
-        await page.waitForTimeout(2000);
-
-        // Create multiple tasks rapidly
-        for (let i = 0; i < 5; i++) {
-            await page.click('[data-testid="add-task-button"]').catch(() => {
-                page.click('button:has-text("Add Task")');
-            });
-
-            await page.waitForTimeout(300);
-            await page.fill('[data-testid="task-title"]', `Rapid test ${i}`);
-            await page.click('button[type="submit"]');
-            await page.waitForTimeout(200);
-        }
-
-        // Wait for all updates to arrive
-        await page.waitForTimeout(3000);
-
-        console.log('Total updates received:', updates.length);
-
-        // Should have received updates for all tasks
-        expect(updates.length).toBeGreaterThanOrEqual(5);
+        for (let i = 1; i <= 5; i++) await tasks.expectTaskVisible(`${title} ${i}`);
+        expect(received.filter(message => message.type === 'task_update').length).toBeGreaterThanOrEqual(5);
+        await sender.context().close();
     });
 });
-
-test.describe('Error Recovery', () => {
-    test('should recover from server restart', async ({ page }) => {
-        await page.goto('/');
-        await page.waitForTimeout(2000);
-
-        // Note: This test would require actually restarting the backend
-        // In a real scenario, you'd use docker-compose restart or similar
-        console.log('Server restart test requires manual backend restart');
-
-        // Simulate by going offline and back online
-        await page.context().setOffline(true);
-        await page.waitForTimeout(3000);
-        await page.context().setOffline(false);
-        await page.waitForTimeout(5000);
-
-        // WebSocket should reconnect
-        // Verify by performing an action
-        await page.click('[data-testid="add-task-button"]').catch(() => {
-            console.log('Action after reconnect');
-        });
-    });
-});
-

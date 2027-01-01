@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { DashboardPage } from './page-objects/DashboardPage';
 import { MoneyPage } from './page-objects/MoneyPage';
 import { login } from './utils/auth-helpers';
-import { faker } from '@faker-js/faker';
+import { daysFromNow, unique } from './utils/ui-helpers';
 
 test.describe('Money Management', () => {
     let moneyPage: MoneyPage;
@@ -20,8 +20,8 @@ test.describe('Money Management', () => {
     });
 
     test('should add an income transaction', async () => {
-        const description = faker.lorem.words(3);
-        const today = new Date().toISOString().split('T')[0];
+        const description = unique('Transaction');
+        const today = daysFromNow(0);
 
         await moneyPage.addTransaction({
             type: 'income',
@@ -35,8 +35,8 @@ test.describe('Money Management', () => {
     });
 
     test('should add an expense transaction', async () => {
-        const description = faker.lorem.words(3);
-        const today = new Date().toISOString().split('T')[0];
+        const description = unique('Transaction');
+        const today = daysFromNow(0);
 
         await moneyPage.addTransaction({
             type: 'expense',
@@ -50,7 +50,7 @@ test.describe('Money Management', () => {
     });
 
     test('should create a budget', async () => {
-        const category = faker.lorem.word();
+        const category = 'Healthcare';
 
         await moneyPage.addBudget({
             category: category,
@@ -62,8 +62,8 @@ test.describe('Money Management', () => {
     });
 
     test('should delete a transaction', async () => {
-        const description = faker.lorem.words(3);
-        const today = new Date().toISOString().split('T')[0];
+        const description = unique('Transaction');
+        const today = daysFromNow(0);
 
         // Add a transaction
         await moneyPage.addTransaction({
@@ -80,12 +80,12 @@ test.describe('Money Management', () => {
         await moneyPage.deleteTransaction(description);
 
         // Transaction should no longer be visible
-        await expect(moneyPage.getTransaction(description)).not.toBeVisible();
+        await expect(moneyPage.getTransaction(description)).toBeHidden();
     });
 
     test('should display charts and analytics', async () => {
         // Add some transactions
-        const today = new Date().toISOString().split('T')[0];
+        const today = daysFromNow(0);
 
         await moneyPage.addTransaction({
             type: 'income',
@@ -97,7 +97,7 @@ test.describe('Money Management', () => {
 
         await moneyPage.addTransaction({
             type: 'expense',
-            category: 'Rent',
+            category: 'Rent/Mortgage',
             amount: '1200',
             date: today,
             description: 'Monthly rent',

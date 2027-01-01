@@ -1,14 +1,19 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import pool from '../database/db';
+import { requireFamily, type FamilyRequest } from '../middleware/family';
 
 const router = Router();
 
+// Every route here is scoped to the caller's active family
+router.use(requireFamily);
+
 // Get all family members
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', async (req: FamilyRequest, res: Response) => {
     try {
         const result = await pool.query(
-            'SELECT * FROM family_members ORDER BY created_at ASC'
+            'SELECT * FROM family_members WHERE family_id = $1 ORDER BY created_at ASC',
+            [req.familyId]
         );
         res.json(result.rows);
     } catch (error) {
@@ -18,10 +23,10 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // Get single family member
-router.get('/:id', async (req: Request, res: Response) => {
+router.get('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const result = await pool.query('SELECT * FROM family_members WHERE id = $1', [id]);
+        const result = await pool.query('SELECT * FROM family_members WHERE id = $1 AND family_id = $2', [id, req.familyId]);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Family member not found' });
@@ -50,7 +55,7 @@ router.post(
         body('notes').optional().trim(),
         body('generation').optional().isInt(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -64,11 +69,11 @@ router.post(
 
             const result = await pool.query(
                 `INSERT INTO family_members 
-                (name, role, color, avatar_url, avatar_pattern, birth_date, phone, email, address, notes, generation) 
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+                (name, role, color, avatar_url, avatar_pattern, birth_date, phone, email, address, notes, generation, family_id) 
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
                 [name, role, color, avatar_url || null, avatar_pattern || 'solid',
                     birth_date || null, phone || null, email || null, address || null,
-                    notes || null, generation || 0]
+                    notes || null, generation || 0, req.familyId]
             );
             res.status(201).json(result.rows[0]);
         } catch (error) {
@@ -94,7 +99,7 @@ router.put(
         body('notes').optional().trim(),
         body('generation').optional().isInt(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -133,7 +138,7 @@ router.put(
             }
             if (birth_date !== undefined) {
                 updates.push(`birth_date = $${paramCount++}`);
-                values.push(birth_date);
+                values.push(birth_date || null);
             }
             if (phone !== undefined) {
                 updates.push(`phone = $${paramCount++}`);
@@ -157,10 +162,10 @@ router.put(
             }
 
             updates.push(`updated_at = CURRENT_TIMESTAMP`);
-            values.push(id);
+            values.push(id, req.familyId);
 
             const result = await pool.query(
-                `UPDATE family_members SET ${updates.join(', ')} WHERE id = $${paramCount} RETURNING *`,
+                `UPDATE family_members SET ${updates.join(', ')} WHERE id = $${paramCount} AND family_id = $${paramCount + 1} RETURNING *`,
                 values
             );
 
@@ -177,10 +182,10 @@ router.put(
 );
 
 // Delete family member
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const result = await pool.query('DELETE FROM family_members WHERE id = $1 RETURNING *', [id]);
+        const result = await pool.query('DELETE FROM family_members WHERE id = $1 AND family_id = $2 RETURNING *', [id, req.familyId]);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Family member not found' });

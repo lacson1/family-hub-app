@@ -1,3 +1,4 @@
+import { useDialog } from '../hooks/useDialog'
 import { useState, useRef } from 'react'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
@@ -6,13 +7,16 @@ import interactionPlugin from '@fullcalendar/interaction'
 import listPlugin from '@fullcalendar/list'
 import { Calendar, ChevronLeft, ChevronRight, Plus, X, Edit2, Trash2, RefreshCw, Download, Upload, MapPin, Bell, Repeat, Paperclip, Users } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
-import type { Event } from '../services/api'
+import { downloadFile, type Event, type EventAttachment } from '../services/api'
+import { ATTACHMENT_ACCEPT, getAttachmentError } from '../utils/attachments'
 
 interface PremiumCalendarProps {
     events: Event[]
-    onAddEvent: (eventData: Omit<Event, 'id' | 'attendees' | 'attachments' | 'created_at' | 'updated_at'>) => void | Promise<void>
+    onAddEvent: (eventData: Omit<Event, 'id' | 'attendees' | 'attachments' | 'created_at' | 'updated_at'>, files?: File[]) => void | Promise<void>
     onEditEvent: (id: string, eventData: Partial<Omit<Event, 'id' | 'attachments' | 'created_at' | 'updated_at'>>) => void | Promise<void>
     onDeleteEvent: (id: string) => void | Promise<void>
+    onAttachFiles: (eventId: string, files: File[]) => Promise<void>
+    onDeleteAttachment: (eventId: string, attachmentId: string) => void | Promise<void>
     onUpdateDateTime?: (id: string, datetime: { date?: string; time?: string; end_time?: string }) => void | Promise<void>
     onSyncWithGoogle?: () => void | Promise<void>
     onImportFromGoogle?: () => void | Promise<void>
@@ -26,6 +30,8 @@ export function PremiumCalendar({
     onAddEvent,
     onEditEvent,
     onDeleteEvent,
+    onAttachFiles,
+    onDeleteAttachment,
     onUpdateDateTime,
     onSyncWithGoogle,
     onImportFromGoogle,
@@ -38,10 +44,24 @@ export function PremiumCalendar({
     const [showEventModal, setShowEventModal] = useState(false)
     const [selectedEvent, setSelectedEvent] = useState<Partial<Event> | null>(null)
     const [showEventDetails, setShowEventDetails] = useState(false)
+    const [attachmentError, setAttachmentError] = useState('')
+    const detailsRef = useDialog(showEventDetails, () => setShowEventDetails(false))
+    const formRef = useDialog(showEventModal, () => {
+        setShowEventModal(false)
+        setSelectedEvent(null)
+    })
+    const [isAttaching, setIsAttaching] = useState(false)
     const calendarRef = useRef<FullCalendar>(null)
 
     // Convert events to FullCalendar format
-    const calendarEvents = events.map(event => {
+    const calendarEvents = events.map(apiEvent => {
+        // The API sends dates as full timestamps and times with seconds, but doesn't accept them back
+        const event = {
+            ...apiEvent,
+            date: apiEvent.date.slice(0, 10),
+            time: apiEvent.time?.slice(0, 5),
+            end_time: apiEvent.end_time?.slice(0, 5)
+        }
         let start: string, end: string
 
         if (event.all_day) {
@@ -76,10 +96,45 @@ export function PremiumCalendar({
         }
     })
 
+    // Read from events so the open details follow files being added and removed
+    const attachments = events.find(event => event.id === selectedEvent?.id)?.attachments || []
+
+    // Returns the chosen files, or clears the input and shows why when one can't be attached
+    const readFiles = (input: HTMLInputElement): File[] => {
+        const files = Array.from(input.files || [])
+        const invalid = files.find(getAttachmentError)
+        setAttachmentError(invalid ? `${invalid.name}: ${getAttachmentError(invalid)}` : '')
+        if (!invalid) return files
+        input.value = ''
+        return []
+    }
+
+    const handleAttachFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const input = e.target
+        const files = readFiles(input)
+        if (files.length === 0 || !selectedEvent?.id) return
+
+        setIsAttaching(true)
+        await onAttachFiles(selectedEvent.id, files)
+        setIsAttaching(false)
+        input.value = ''
+    }
+
+    const handleDownload = async (attachment: EventAttachment) => {
+        try {
+            await downloadFile(attachment.file_url, attachment.file_name)
+            setAttachmentError('')
+        } catch (error) {
+            console.error('Error downloading attachment:', error)
+            setAttachmentError(`Could not download ${attachment.file_name}`)
+        }
+    }
+
     const handleEventClick = (clickInfo: { event: { extendedProps?: { originalEvent?: Event } } }) => {
         const event = clickInfo.event.extendedProps?.originalEvent
         if (event) {
             setSelectedEvent(event)
+            setAttachmentError('')
             setShowEventDetails(true)
         }
     }
@@ -97,6 +152,7 @@ export function PremiumCalendar({
             description: '',
             created_by: currentUser
         })
+        setAttachmentError('')
         setShowEventModal(true)
     }
 
@@ -262,6 +318,7 @@ export function PremiumCalendar({
                                     type: 'family',
                                     description: ''
                                 })
+                                setAttachmentError('')
                                 setShowEventModal(true)
                             }}
                             className="flex items-center space-x-2 px-4 py-2 bg-blue-500 text-white rounded-xl hover:bg-blue-600 transition-all font-medium shadow-soft hover:shadow-medium btn-press"
@@ -323,8 +380,8 @@ export function PremiumCalendar({
 
             {/* Event Details Modal */}
             {showEventDetails && selectedEvent && selectedEvent.id && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 animate-fade-in">
-                    <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 animate-scale-in">
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-fade-in">
+                    <div ref={detailsRef} role="dialog" aria-modal="true" aria-label={selectedEvent.title} tabIndex={-1} className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 animate-scale-in outline-none">
                         <div className="flex items-start justify-between mb-4">
                             <div className="flex-1">
                                 <h3 className="text-xl font-bold text-gray-900 mb-2">{selectedEvent.title}</h3>
@@ -345,7 +402,7 @@ export function PremiumCalendar({
                             <button
                                 onClick={() => setShowEventDetails(false)}
                                 className="p-2 hover:bg-gray-100 rounded-xl transition-all"
-                                aria-label="Close"
+                                aria-label="Close modal"
                             >
                                 <X className="w-5 h-5 text-gray-500" />
                             </button>
@@ -416,27 +473,47 @@ export function PremiumCalendar({
                                 </div>
                             )}
 
-                            {selectedEvent.attachments && selectedEvent.attachments.length > 0 && (
-                                <div>
-                                    <p className="text-sm text-gray-500 mb-2 flex items-center space-x-2">
-                                        <Paperclip className="w-4 h-4" />
-                                        <span>Attachments</span>
-                                    </p>
-                                    <div className="space-y-1">
-                                        {selectedEvent.attachments.map((attachment) => (
-                                            <a
-                                                key={attachment.id}
-                                                href={attachment.file_url}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="text-sm text-blue-600 hover:text-blue-700 block"
+                            <div>
+                                <p className="text-sm text-gray-500 mb-2 flex items-center space-x-2">
+                                    <Paperclip className="w-4 h-4" />
+                                    <span>Attachments</span>
+                                </p>
+                                <div className="space-y-1 mb-2">
+                                    {attachments.map((attachment) => (
+                                        <div key={attachment.id} className="flex items-center justify-between">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDownload(attachment)}
+                                                className="text-sm text-blue-600 hover:text-blue-700 truncate"
+                                                title={`Download ${attachment.file_name}`}
                                             >
-                                                📎 {attachment.file_name}
-                                            </a>
-                                        ))}
-                                    </div>
+                                                {attachment.file_name}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => onDeleteAttachment(selectedEvent.id!, attachment.id)}
+                                                className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
+                                                aria-label={`Remove ${attachment.file_name}`}
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                    ))}
                                 </div>
-                            )}
+                                <label className={`inline-flex items-center space-x-2 px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-xl transition-all font-medium focus-within:ring-2 focus-within:ring-blue-500 ${isAttaching ? 'opacity-50' : 'hover:bg-gray-200 cursor-pointer'}`}>
+                                    <Paperclip className="w-4 h-4" />
+                                    <span>{isAttaching ? 'Attaching...' : 'Attach Files'}</span>
+                                    <input
+                                        type="file"
+                                        multiple
+                                        accept={ATTACHMENT_ACCEPT}
+                                        disabled={isAttaching}
+                                        onChange={handleAttachFiles}
+                                        className="sr-only"
+                                    />
+                                </label>
+                                {attachmentError && <p role="alert" className="text-red-500 text-sm mt-1">{attachmentError}</p>}
+                            </div>
 
                             {selectedEvent.google_event_id && (
                                 <div className="flex items-center space-x-2 text-sm text-gray-500">
@@ -474,8 +551,8 @@ export function PremiumCalendar({
 
             {/* Add/Edit Event Modal */}
             {showEventModal && selectedEvent && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 animate-fade-in">
-                    <div className="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 animate-scale-in">
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-fade-in">
+                    <div ref={formRef} role="dialog" aria-modal="true" aria-label={selectedEvent.id ? 'Edit Event' : 'Add Event'} tabIndex={-1} className="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 animate-scale-in outline-none">
                         <div className="flex items-center justify-between mb-6">
                             <h3 className="text-xl font-bold text-gray-900">
                                 {selectedEvent.id ? 'Edit Event' : 'Add Event'}
@@ -486,7 +563,7 @@ export function PremiumCalendar({
                                     setSelectedEvent(null)
                                 }}
                                 className="p-2 hover:bg-gray-100 rounded-xl transition-all"
-                                aria-label="Close"
+                                aria-label="Close modal"
                             >
                                 <X className="w-5 h-5 text-gray-500" />
                             </button>
@@ -531,7 +608,10 @@ export function PremiumCalendar({
                                 if (selectedEvent.id) {
                                     onEditEvent(selectedEvent.id, eventData)
                                 } else if (eventData.title && eventData.date && eventData.type) {
-                                    onAddEvent(eventData as Omit<Event, 'id' | 'attendees' | 'attachments' | 'created_at' | 'updated_at'>)
+                                    onAddEvent(
+                                        eventData as Omit<Event, 'id' | 'attendees' | 'attachments' | 'created_at' | 'updated_at'>,
+                                        (formData.getAll('files') as File[]).filter(file => file.name)
+                                    )
                                 }
 
                                 setShowEventModal(false)
@@ -699,6 +779,25 @@ export function PremiumCalendar({
                                     </select>
                                 </div>
                             </div>
+
+                            {!selectedEvent.id && (
+                                <div>
+                                    <label htmlFor="event-files" className="block text-sm font-medium text-gray-700 mb-2">
+                                        <Paperclip className="w-4 h-4 inline mr-1" />
+                                        Attachments
+                                    </label>
+                                    <input
+                                        id="event-files"
+                                        type="file"
+                                        name="files"
+                                        multiple
+                                        accept={ATTACHMENT_ACCEPT}
+                                        onChange={(e) => readFiles(e.target)}
+                                        className="w-full text-sm text-gray-700 file:mr-3 file:px-4 file:py-2 file:border-0 file:rounded-xl file:bg-gray-100 file:text-gray-700 file:font-medium hover:file:bg-gray-200"
+                                    />
+                                    {attachmentError && <p role="alert" className="text-red-500 text-sm mt-1">{attachmentError}</p>}
+                                </div>
+                            )}
 
                             <div className="flex space-x-3 pt-4">
                                 <button

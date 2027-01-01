@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import pool from '../database/db';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';

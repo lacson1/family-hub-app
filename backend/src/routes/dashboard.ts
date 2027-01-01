@@ -1,8 +1,12 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { query, validationResult } from 'express-validator';
 import pool from '../database/db';
+import { requireFamily, type FamilyRequest } from '../middleware/family';
 
 const router = Router();
+
+// Every route here is scoped to the caller's active family
+router.use(requireFamily);
 
 // Get dashboard summary
 router.get(
@@ -10,7 +14,7 @@ router.get(
     [
         query('user_id').optional().trim(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -24,26 +28,26 @@ router.get(
             // Get today's tasks
             const tasksResult = await pool.query(
                 `SELECT * FROM tasks 
-                WHERE due_date = $1 
+                WHERE family_id = $2 AND due_date = $1 
                 ORDER BY priority DESC, created_at ASC`,
-                [today]
+                [today, req.familyId]
             );
 
             // Get today's meals
             const mealsResult = await pool.query(
                 `SELECT * FROM meals 
-                WHERE date = $1 
+                WHERE family_id = $2 AND date = $1 
                 ORDER BY meal_type ASC`,
-                [today]
+                [today, req.familyId]
             );
 
             // Get upcoming events (next 24 hours)
             const eventsResult = await pool.query(
                 `SELECT * FROM events 
-                WHERE date >= $1 AND date <= $2 
+                WHERE family_id = $3 AND date >= $1 AND date <= $2 
                 ORDER BY date ASC, time ASC 
                 LIMIT 5`,
-                [today, tomorrow]
+                [today, tomorrow, req.familyId]
             );
 
             // Get unread message count
@@ -51,8 +55,8 @@ router.get(
             if (user_id) {
                 const messagesResult = await pool.query(
                     `SELECT COUNT(*) as count FROM messages 
-                    WHERE recipient_id = $1 AND read = false`,
-                    [user_id]
+                    WHERE family_id = $2 AND recipient_id = $1 AND read = false`,
+                    [user_id, req.familyId]
                 );
                 unreadMessages = parseInt(messagesResult.rows[0].count, 10);
             }
@@ -60,7 +64,8 @@ router.get(
             // Get pending shopping items
             const shoppingResult = await pool.query(
                 `SELECT COUNT(*) as count FROM shopping_items 
-                WHERE purchased = false`
+                WHERE family_id = $1 AND purchased = false`,
+                [req.familyId]
             );
             const pendingShopping = parseInt(shoppingResult.rows[0].count, 10);
 
@@ -74,8 +79,8 @@ router.get(
                     COUNT(*) as total,
                     SUM(CASE WHEN completed = true THEN 1 ELSE 0 END) as completed
                 FROM tasks 
-                WHERE created_at >= $1`,
-                [weekStartStr]
+                WHERE family_id = $2 AND created_at >= $1`,
+                [weekStartStr, req.familyId]
             );
 
             const taskStats = taskStatsResult.rows[0];
@@ -95,12 +100,13 @@ router.get(
                     COALESCE(SUM(t.amount), 0) as spent_amount
                 FROM budgets b
                 LEFT JOIN transactions t ON t.category = b.category 
+                    AND t.family_id = b.family_id 
                     AND t.type = 'expense' 
                     AND t.date >= $1
-                WHERE b.period = 'monthly'
+                WHERE b.family_id = $2 AND b.period = 'monthly'
                 GROUP BY b.id, b.category, b.amount
                 ORDER BY (COALESCE(SUM(t.amount), 0) / b.amount) DESC`,
-                [monthStartStr]
+                [monthStartStr, req.familyId]
             );
 
             const budgetStatus = budgetResult.rows.map(row => {
@@ -120,13 +126,16 @@ router.get(
             // Get recent activity
             const activityResult = await pool.query(
                 `SELECT * FROM activity_log 
+                WHERE family_id = $1 
                 ORDER BY created_at DESC 
-                LIMIT 20`
+                LIMIT 20`,
+                [req.familyId]
             );
 
             // Get family members count
             const familyResult = await pool.query(
-                `SELECT COUNT(*) as count FROM family_members`
+                `SELECT COUNT(*) as count FROM family_members WHERE family_id = $1`,
+                [req.familyId]
             );
             const familyMembersCount = parseInt(familyResult.rows[0].count, 10);
 
@@ -161,43 +170,44 @@ router.get(
 );
 
 // Get quick stats
-router.get('/quick-stats', async (req: Request, res: Response) => {
+router.get('/quick-stats', async (req: FamilyRequest, res: Response) => {
     try {
         const today = new Date().toISOString().split('T')[0];
 
         // Tasks due today
         const tasksTodayResult = await pool.query(
             `SELECT COUNT(*) as count FROM tasks 
-            WHERE due_date = $1 AND completed = false`,
-            [today]
+            WHERE family_id = $2 AND due_date = $1 AND completed = false`,
+            [today, req.familyId]
         );
 
         // Overdue tasks
         const overdueTasksResult = await pool.query(
             `SELECT COUNT(*) as count FROM tasks 
-            WHERE due_date < $1 AND completed = false`,
-            [today]
+            WHERE family_id = $2 AND due_date < $1 AND completed = false`,
+            [today, req.familyId]
         );
 
         // Events today
         const eventsTodayResult = await pool.query(
             `SELECT COUNT(*) as count FROM events 
-            WHERE date = $1`,
-            [today]
+            WHERE family_id = $2 AND date = $1`,
+            [today, req.familyId]
         );
 
         // Meals planned this week
         const weekEnd = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
         const mealsWeekResult = await pool.query(
             `SELECT COUNT(*) as count FROM meals 
-            WHERE date >= $1 AND date <= $2`,
-            [today, weekEnd]
+            WHERE family_id = $3 AND date >= $1 AND date <= $2`,
+            [today, weekEnd, req.familyId]
         );
 
         // Pending shopping items
         const shoppingResult = await pool.query(
             `SELECT COUNT(*) as count FROM shopping_items 
-            WHERE purchased = false`
+            WHERE family_id = $1 AND purchased = false`,
+            [req.familyId]
         );
 
         const stats = {

@@ -1,9 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { AuthPage } from './page-objects/AuthPage';
 import { DashboardPage } from './page-objects/DashboardPage';
 import { TasksPage } from './page-objects/TasksPage';
 import { login } from './utils/auth-helpers';
-import { faker } from '@faker-js/faker';
+import { daysFromNow, unique } from './utils/ui-helpers';
 
 test.describe('Tasks Management', () => {
     let tasksPage: TasksPage;
@@ -16,16 +15,14 @@ test.describe('Tasks Management', () => {
         await dashboardPage.navigateToTasks();
     });
 
-    test('should display tasks page', async ({ page }) => {
+    test('should display tasks page', async () => {
         await dashboardPage.expectOnTasksView();
         await expect(tasksPage.addTaskButton).toBeVisible();
     });
 
-    test('should create a new task', async ({ page }) => {
-        const taskTitle = faker.lorem.words(3);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const dueDate = tomorrow.toISOString().split('T')[0];
+    test('should create a new task', async () => {
+        const taskTitle = unique('Task');
+        const dueDate = daysFromNow(1);
 
         await tasksPage.addTask({
             title: taskTitle,
@@ -36,12 +33,10 @@ test.describe('Tasks Management', () => {
         await tasksPage.expectTaskVisible(taskTitle);
     });
 
-    test('should edit an existing task', async ({ page }) => {
-        const originalTitle = faker.lorem.words(3);
-        const updatedTitle = faker.lorem.words(3);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const dueDate = tomorrow.toISOString().split('T')[0];
+    test('should edit an existing task', async () => {
+        const originalTitle = unique('Task');
+        const updatedTitle = unique('Task');
+        const dueDate = daysFromNow(1);
 
         // Create a task first
         await tasksPage.addTask({
@@ -59,11 +54,9 @@ test.describe('Tasks Management', () => {
         await tasksPage.expectTaskNotVisible(originalTitle);
     });
 
-    test('should mark task as complete', async ({ page }) => {
-        const taskTitle = faker.lorem.words(3);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const dueDate = tomorrow.toISOString().split('T')[0];
+    test('should mark task as complete', async () => {
+        const taskTitle = unique('Task');
+        const dueDate = daysFromNow(1);
 
         // Create a task
         await tasksPage.addTask({
@@ -77,11 +70,9 @@ test.describe('Tasks Management', () => {
         await tasksPage.expectTaskCompleted(taskTitle);
     });
 
-    test('should delete a task', async ({ page }) => {
-        const taskTitle = faker.lorem.words(3);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const dueDate = tomorrow.toISOString().split('T')[0];
+    test('should delete a task', async () => {
+        const taskTitle = unique('Task');
+        const dueDate = daysFromNow(1);
 
         // Create a task
         await tasksPage.addTask({
@@ -97,11 +88,9 @@ test.describe('Tasks Management', () => {
         await tasksPage.expectTaskNotVisible(taskTitle);
     });
 
-    test('should create task with all fields', async ({ page }) => {
-        const taskTitle = faker.lorem.words(4);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 7);
-        const dueDate = tomorrow.toISOString().split('T')[0];
+    test('should create task with all fields', async () => {
+        const taskTitle = unique('Task');
+        const dueDate = daysFromNow(7);
 
         await tasksPage.addTask({
             title: taskTitle,

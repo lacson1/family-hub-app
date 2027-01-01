@@ -1,18 +1,22 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import pool from '../database/db';
+import { requireFamily, type FamilyRequest } from '../middleware/family';
 
 const router = Router();
 
+// Every route here is scoped to the caller's active family
+router.use(requireFamily);
+
 // Get all budgets
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', async (req: FamilyRequest, res: Response) => {
     try {
         const { created_by } = req.query;
-        let query = 'SELECT * FROM budgets';
-        const params: string[] = [];
+        let query = 'SELECT * FROM budgets WHERE family_id = $1';
+        const params = [req.familyId];
 
         if (created_by) {
-            query += ' WHERE created_by = $1';
+            query += ' AND created_by = $2';
             params.push(created_by as string);
         }
 
@@ -27,7 +31,7 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // Get budget with spending
-router.get('/with-spending', async (req: Request, res: Response) => {
+router.get('/with-spending', async (req: FamilyRequest, res: Response) => {
     try {
         const { period, created_by } = req.query;
 
@@ -54,21 +58,22 @@ router.get('/with-spending', async (req: Request, res: Response) => {
       FROM budgets b
       LEFT JOIN transactions t ON 
         b.category = t.category 
+        AND t.family_id = b.family_id
         AND t.type = 'expense'
         AND t.date BETWEEN $1 AND $2
+      WHERE b.family_id = $3
     `;
 
-        const params: (string | Date)[] = [startDate, endDate];
-        let paramCount = 3;
+        const params: (string | Date | undefined)[] = [startDate, endDate, req.familyId];
+        let paramCount = 4;
 
         if (created_by) {
-            query += ` WHERE b.created_by = $${paramCount++}`;
+            query += ` AND b.created_by = $${paramCount++}`;
             params.push(created_by as string);
         }
 
         if (period) {
-            query += created_by ? ' AND' : ' WHERE';
-            query += ` b.period = $${paramCount++}`;
+            query += ` AND b.period = $${paramCount++}`;
             params.push(period as string);
         }
 
@@ -91,7 +96,7 @@ router.post(
         body('period').isIn(['monthly', 'yearly']).withMessage('Period must be monthly or yearly'),
         body('created_by').trim().notEmpty().withMessage('Created by is required'),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -100,8 +105,8 @@ router.post(
         try {
             const { category, amount, period, created_by } = req.body;
             const result = await pool.query(
-                'INSERT INTO budgets (category, amount, period, created_by) VALUES ($1, $2, $3, $4) RETURNING *',
-                [category, amount, period, created_by]
+                'INSERT INTO budgets (category, amount, period, created_by, family_id) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+                [category, amount, period, created_by, req.familyId]
             );
             res.status(201).json(result.rows[0]);
         } catch (error: unknown) {
@@ -122,7 +127,7 @@ router.put(
         body('amount').optional().isFloat({ min: 0.01 }),
         body('period').optional().isIn(['monthly', 'yearly']),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -146,10 +151,10 @@ router.put(
             }
 
             updates.push(`updated_at = CURRENT_TIMESTAMP`);
-            values.push(id);
+            values.push(id, req.familyId);
 
             const result = await pool.query(
-                `UPDATE budgets SET ${updates.join(', ')} WHERE id = $${paramCount} RETURNING *`,
+                `UPDATE budgets SET ${updates.join(', ')} WHERE id = $${paramCount} AND family_id = $${paramCount + 1} RETURNING *`,
                 values
             );
 
@@ -166,10 +171,10 @@ router.put(
 );
 
 // Delete budget
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const result = await pool.query('DELETE FROM budgets WHERE id = $1 RETURNING *', [id]);
+        const result = await pool.query('DELETE FROM budgets WHERE id = $1 AND family_id = $2 RETURNING *', [id, req.familyId]);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Budget not found' });

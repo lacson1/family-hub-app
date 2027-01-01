@@ -1,13 +1,15 @@
-import { Router, Request, Response } from 'express';
+import { Router, Response } from 'express';
 import { body, validationResult } from 'express-validator';
 import pool from '../database/db';
-import { requireAuth } from '../middleware/auth';
 import { requireFamily, type FamilyRequest } from '../middleware/family';
 
 const router = Router();
 
+// Every route here is scoped to the caller's active family
+router.use(requireFamily);
+
 // Get all shopping items
-router.get('/', requireAuth, requireFamily, async (req: FamilyRequest, res: Response) => {
+router.get('/', async (req: FamilyRequest, res: Response) => {
     try {
         const result = await pool.query(
             'SELECT * FROM shopping_items WHERE family_id = $1 ORDER BY purchased ASC, created_at DESC',
@@ -21,10 +23,10 @@ router.get('/', requireAuth, requireFamily, async (req: FamilyRequest, res: Resp
 });
 
 // Get single shopping item
-router.get('/:id', async (req: Request, res: Response) => {
+router.get('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const result = await pool.query('SELECT * FROM shopping_items WHERE id = $1', [id]);
+        const result = await pool.query('SELECT * FROM shopping_items WHERE id = $1 AND family_id = $2', [id, req.familyId]);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Shopping item not found' });
@@ -47,7 +49,7 @@ router.post(
         body('added_by').trim().notEmpty().withMessage('Added by is required'),
         body('notes').optional().trim(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -56,8 +58,8 @@ router.post(
         try {
             const { name, quantity, category, notes, added_by } = req.body;
             const result = await pool.query(
-                'INSERT INTO shopping_items (name, quantity, category, notes, added_by) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-                [name, quantity, category, notes || null, added_by]
+                'INSERT INTO shopping_items (name, quantity, category, notes, added_by, family_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+                [name, quantity, category, notes || null, added_by, req.familyId]
             );
             res.status(201).json(result.rows[0]);
         } catch (error) {
@@ -77,7 +79,7 @@ router.put(
         body('notes').optional().trim(),
         body('purchased').optional().isBoolean(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -113,10 +115,10 @@ router.put(
             }
 
             updates.push(`updated_at = CURRENT_TIMESTAMP`);
-            values.push(id);
+            values.push(id, req.familyId);
 
             const result = await pool.query(
-                `UPDATE shopping_items SET ${updates.join(', ')} WHERE id = $${paramCount} RETURNING *`,
+                `UPDATE shopping_items SET ${updates.join(', ')} WHERE id = $${paramCount} AND family_id = $${paramCount + 1} RETURNING *`,
                 values
             );
 
@@ -133,10 +135,10 @@ router.put(
 );
 
 // Delete shopping item
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const result = await pool.query('DELETE FROM shopping_items WHERE id = $1 RETURNING *', [id]);
+        const result = await pool.query('DELETE FROM shopping_items WHERE id = $1 AND family_id = $2 RETURNING *', [id, req.familyId]);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Shopping item not found' });

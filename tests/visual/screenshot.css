@@ -1,0 +1,6 @@
+/* The app uses the system's font, which differs between computers. Playwright installs these on every one. */
+*,
+::before,
+::after {
+    font-family: 'Liberation Sans', 'Noto Color Emoji' !important;
+}

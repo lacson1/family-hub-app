@@ -1,17 +1,25 @@
 import { WebSocket, WebSocketServer } from 'ws';
 import { Server as HTTPServer } from 'http';
 import { IncomingMessage } from 'http';
+import jwt from 'jsonwebtoken';
+import pool from '../database/db';
 
 type AuthenticatedWebSocket = WebSocket & {
   userId?: string;
   userName?: string;
-  familyId?: string;
   isAlive?: boolean;
 };
 
+// A database row that belongs to a family
+interface FamilyRecord {
+  family_id?: string | null;
+}
+
+export type UpdateType = 'task_update' | 'event_update' | 'shopping_update' | 'meal_update' | 'message_update';
+
 interface WebSocketMessage {
   type: string;
-  payload?: any;
+  payload?: unknown;
   userId?: string;
   userName?: string;
 }
@@ -21,26 +29,26 @@ class WebSocketManager {
   private clients: Map<string, Set<AuthenticatedWebSocket>> = new Map();
   private heartbeatInterval: NodeJS.Timeout | null = null;
 
-  initialize(server: HTTPServer): void {
-    this.wss = new WebSocketServer({ server, path: '/ws' });
+  initialize(server: HTTPServer, allowedOrigins: string[]): void {
+    this.wss = new WebSocketServer({
+      server,
+      path: '/ws',
+      // Browsers send cookies with cross-site WebSocket requests and CORS does not apply to them
+      verifyClient: ({ origin }: { origin?: string }) => !origin || allowedOrigins.includes(origin)
+    });
 
     this.wss.on('connection', (ws: AuthenticatedWebSocket, request: IncomingMessage) => {
-      console.log('New WebSocket connection established');
-
-      // Mark connection as alive
-      ws.isAlive = true;
-
-      // Handle authentication from query params or initial message
-      const url = new URL(request.url || '', `http://${request.headers.host}`);
-      const userId = url.searchParams.get('userId');
-      const userName = url.searchParams.get('userName');
-
-      if (userId) {
-        ws.userId = userId;
-        ws.userName = userName || 'Unknown';
-        this.addClient(userId, ws);
-        console.log(`User ${ws.userName} (${userId}) connected via WebSocket`);
+      const user = this.authenticate(request);
+      if (!user) {
+        ws.close(1008, 'Not authenticated');
+        return;
       }
+
+      ws.isAlive = true;
+      ws.userId = user.id;
+      ws.userName = user.name || 'Unknown';
+      this.addClient(user.id, ws);
+      console.log(`User ${ws.userName} (${ws.userId}) connected via WebSocket`);
 
       // Heartbeat response
       ws.on('pong', () => {
@@ -83,29 +91,26 @@ class WebSocketManager {
     console.log('WebSocket server initialized on /ws');
   }
 
+  // Identity comes from the signed session cookie, never from what the client claims
+  private authenticate(request: IncomingMessage): { id: string; name?: string } | null {
+    const token = request.headers.cookie?.match(/(?:^|; )token=([^;]*)/)?.[1];
+    const secret = process.env.JWT_SECRET;
+    if (!token || !secret) return null;
+    try {
+      return jwt.verify(token, secret) as { id: string; name?: string };
+    } catch {
+      return null;
+    }
+  }
+
   private handleMessage(ws: AuthenticatedWebSocket, message: WebSocketMessage): void {
     switch (message.type) {
       case 'auth':
-        // Handle authentication
-        if (message.payload?.userId) {
-          ws.userId = message.payload.userId;
-          ws.userName = message.payload.userName || 'Unknown';
-          if (ws.userId) {
-            this.addClient(ws.userId, ws);
-          }
-          this.sendToClient(ws, {
-            type: 'auth_success',
-            payload: { userId: ws.userId, userName: ws.userName }
-          });
-        }
-        break;
-
-      case 'subscribe':
-        // Handle channel subscription
-        if (message.payload?.channel) {
-          ws.familyId = message.payload.channel;
-          console.log(`User ${ws.userName} subscribed to channel: ${ws.familyId}`);
-        }
+        // Already authenticated on connect; kept so existing clients get their reply
+        this.sendToClient(ws, {
+          type: 'auth_success',
+          payload: { userId: ws.userId, userName: ws.userName }
+        });
         break;
 
       case 'ping':
@@ -141,13 +146,17 @@ class WebSocketManager {
     }
   }
 
-  // Broadcast to all connected clients
-  broadcastToAll(message: WebSocketMessage): void {
-    this.clients.forEach((userClients) => {
-      userClients.forEach((ws) => {
-        this.sendToClient(ws, message);
-      });
-    });
+  // Broadcast to the current members of a family
+  async broadcastToFamily(familyId: string | null | undefined, message: WebSocketMessage): Promise<void> {
+    if (!familyId) return;
+    try {
+      const { rows } = await pool.query('SELECT user_id FROM user_families WHERE family_id = $1', [familyId]);
+      for (const { user_id } of rows) {
+        this.broadcastToUser(user_id, message);
+      }
+    } catch (error) {
+      console.error('Error broadcasting to family:', error);
+    }
   }
 
   // Broadcast to specific user (all their devices)
@@ -160,83 +169,20 @@ class WebSocketManager {
     }
   }
 
-  // Broadcast to all except sender
-  broadcastToOthers(senderUserId: string, message: WebSocketMessage): void {
-    this.clients.forEach((userClients, userId) => {
-      if (userId !== senderUserId) {
-        userClients.forEach((ws) => {
-          this.sendToClient(ws, message);
-        });
-      }
-    });
+  // Tell a family that some of its records changed, so open pages reload them
+  broadcastUpdate(type: UpdateType, familyId: string | undefined, action: 'created' | 'updated' | 'deleted'): Promise<void> {
+    return this.broadcastToFamily(familyId, { type, payload: { action, family_id: familyId } });
   }
 
-  // Broadcast specific event types
-  broadcastTaskUpdate(task: any, action: 'created' | 'updated' | 'deleted', userId?: string): void {
-    const message: WebSocketMessage = {
-      type: 'task_update',
-      payload: { task, action },
-      userId
-    };
-
-    if (userId) {
-      this.broadcastToOthers(userId, message);
-    } else {
-      this.broadcastToAll(message);
-    }
-  }
-
-  broadcastEventUpdate(event: any, action: 'created' | 'updated' | 'deleted', userId?: string): void {
-    const message: WebSocketMessage = {
-      type: 'event_update',
-      payload: { event, action },
-      userId
-    };
-
-    if (userId) {
-      this.broadcastToOthers(userId, message);
-    } else {
-      this.broadcastToAll(message);
-    }
-  }
-
-  broadcastShoppingUpdate(item: any, action: 'created' | 'updated' | 'deleted', userId?: string): void {
-    const message: WebSocketMessage = {
-      type: 'shopping_update',
-      payload: { item, action },
-      userId
-    };
-
-    if (userId) {
-      this.broadcastToOthers(userId, message);
-    } else {
-      this.broadcastToAll(message);
-    }
-  }
-
-  broadcastMealUpdate(meal: any, action: 'created' | 'updated' | 'deleted', userId?: string): void {
-    const message: WebSocketMessage = {
-      type: 'meal_update',
-      payload: { meal, action },
-      userId
-    };
-
-    if (userId) {
-      this.broadcastToOthers(userId, message);
-    } else {
-      this.broadcastToAll(message);
-    }
-  }
-
-  broadcastMessageNotification(message: any, recipientId: string): void {
+  broadcastMessageNotification(message: unknown, recipientId: string): void {
     this.broadcastToUser(recipientId, {
       type: 'new_message',
       payload: { message }
     });
   }
 
-  broadcastActivityLog(activity: any): void {
-    this.broadcastToAll({
+  broadcastActivityLog(activity: FamilyRecord): Promise<void> {
+    return this.broadcastToFamily(activity.family_id, {
       type: 'activity_log',
       payload: { activity }
     });

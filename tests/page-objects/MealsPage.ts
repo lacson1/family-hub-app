@@ -1,130 +1,80 @@
 import { Page, expect } from '@playwright/test';
+import { navigateTo } from '../utils/auth-helpers';
+import { confirmDelete, getDialog, getItemButton, submitDialog } from '../utils/ui-helpers';
 
 export class MealsPage {
     constructor(private page: Page) { }
 
-    // Locators
     get addMealButton() {
-        return this.page.getByRole('button', { name: /add meal|new meal|\+/i });
+        return this.page.locator('main').getByRole('button', { name: 'Add Meal', exact: true });
     }
 
     get mealNameInput() {
-        return this.page.getByPlaceholder(/name|meal/i);
+        return getDialog(this.page).getByLabel('Meal name');
     }
 
     get mealTypeSelect() {
-        return this.page.locator('select[name*="type" i]').first();
+        return getDialog(this.page).getByLabel('Select meal type');
     }
 
     get mealDateInput() {
-        return this.page.locator('input[type="date"]').first();
+        return getDialog(this.page).getByLabel('Meal date');
     }
 
     get mealNotesInput() {
-        return this.page.getByPlaceholder(/notes/i);
+        return getDialog(this.page).getByLabel('Meal notes');
     }
 
     get mealPrepTimeInput() {
-        return this.page.getByPlaceholder(/prep time/i);
-    }
-
-    get mealCookTimeInput() {
-        return this.page.getByPlaceholder(/cook time/i);
-    }
-
-    get mealServingsInput() {
-        return this.page.getByPlaceholder(/servings/i);
-    }
-
-    get saveMealButton() {
-        return this.page.getByRole('button', { name: /save|create|add/i });
-    }
-
-    get favoriteButton() {
-        return this.page.getByRole('button', { name: /favorite/i });
+        return getDialog(this.page).getByLabel('Prep time');
     }
 
     getMeal(name: string) {
-        return this.page.getByText(name);
+        return this.page.locator('main').getByText(name, { exact: true });
     }
 
-    getEditButton(name: string) {
-        return this.page.locator(`button[aria-label*="edit" i]:near(:text("${name}"))`).first();
-    }
-
-    getDeleteButton(name: string) {
-        return this.page.locator(`button[aria-label*="delete" i]:near(:text("${name}"))`).first();
-    }
-
-    // Actions
     async goto() {
-        await this.page.goto('/');
-        await this.page.waitForLoadState('networkidle');
-        // Navigate to meals from dashboard
-        await this.page.getByRole('button', { name: /meals/i }).first().click();
-        await this.page.waitForLoadState('networkidle');
+        await navigateTo(this.page, 'Meals');
     }
 
-    async addMeal(meal: { name: string; type: string; date: string; notes?: string; servings?: string }) {
+    async addMeal(meal: { name: string; type: string; date: string; notes?: string; prepTime?: string }) {
         await this.addMealButton.click();
         await this.mealNameInput.fill(meal.name);
-        await this.mealTypeSelect.selectOption({ label: meal.type });
+        await this.mealTypeSelect.selectOption(meal.type);
         await this.mealDateInput.fill(meal.date);
-
-        if (meal.notes) {
-            await this.mealNotesInput.fill(meal.notes);
-        }
-
-        if (meal.servings) {
-            await this.mealServingsInput.fill(meal.servings);
-        }
-
-        await this.saveMealButton.click();
-        await this.page.waitForLoadState('networkidle');
+        if (meal.notes) await this.mealNotesInput.fill(meal.notes);
+        if (meal.prepTime) await this.mealPrepTimeInput.fill(meal.prepTime);
+        await submitDialog(this.page);
     }
 
     async editMeal(oldName: string, newData: { name?: string; type?: string; notes?: string }) {
-        await this.getEditButton(oldName).click();
-
-        if (newData.name) {
-            await this.mealNameInput.clear();
-            await this.mealNameInput.fill(newData.name);
-        }
-
-        if (newData.type) {
-            await this.mealTypeSelect.selectOption({ label: newData.type });
-        }
-
-        if (newData.notes) {
-            await this.mealNotesInput.fill(newData.notes);
-        }
-
-        await this.saveMealButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await getItemButton(this.page, oldName, 'Edit meal').click();
+        if (newData.name) await this.mealNameInput.fill(newData.name);
+        if (newData.type) await this.mealTypeSelect.selectOption(newData.type);
+        if (newData.notes) await this.mealNotesInput.fill(newData.notes);
+        await submitDialog(this.page);
     }
 
     async deleteMeal(name: string) {
-        await this.getDeleteButton(name).click();
-        const confirmButton = this.page.getByRole('button', { name: /confirm|yes|delete/i });
-        if (await confirmButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-            await confirmButton.click();
-        }
-        await this.page.waitForLoadState('networkidle');
+        await getItemButton(this.page, name, 'Delete meal').click();
+        await confirmDelete(this.page);
     }
 
     async markAsFavorite(name: string) {
-        await this.getMeal(name).click();
-        await this.favoriteButton.click();
-        await this.page.waitForLoadState('networkidle');
+        await getItemButton(this.page, name, 'Toggle favorite').click();
+        await expect(getItemButton(this.page, name, 'Toggle favorite')).toHaveAttribute('title', 'Remove from favorites');
     }
 
-    // Assertions
+    /** Show only the favorites */
+    async filterFavorites() {
+        await this.page.getByRole('button', { name: '⭐ Favorites' }).click();
+    }
+
     async expectMealVisible(name: string) {
         await expect(this.getMeal(name)).toBeVisible();
     }
 
     async expectMealNotVisible(name: string) {
-        await expect(this.getMeal(name)).not.toBeVisible();
+        await expect(this.getMeal(name)).toBeHidden();
     }
 }
-

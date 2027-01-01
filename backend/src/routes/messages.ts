@@ -1,11 +1,19 @@
 import { Router, Request, Response } from 'express';
 import { body, validationResult, query } from 'express-validator';
 import pool from '../database/db';
-import multer, { FileFilterCallback } from 'multer';
+import { requireFamily, type FamilyRequest } from '../middleware/family';
+import { announceChanges } from '../middleware/announceChanges';
+import { recordUploads } from '../services/uploads';
+import { attachmentFilter } from '../middleware/attachmentFilter';
+import multer from 'multer';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
 const router = Router();
+const announceMessages = announceChanges('message_update');
+
+// Every route here is scoped to the caller's active family
+router.use(requireFamily);
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
@@ -18,23 +26,10 @@ const storage = multer.diskStorage({
     }
 });
 
-const fileFilter = (req: Request, file: Express.Multer.File, cb: FileFilterCallback) => {
-    // Allow images and documents
-    const allowedTypes = /jpeg|jpg|png|gif|pdf|doc|docx|txt/;
-    const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = allowedTypes.test(file.mimetype);
-
-    if (mimetype && extname) {
-        return cb(null, true);
-    } else {
-        cb(new Error('Invalid file type. Only images and documents are allowed.'));
-    }
-};
-
 const upload = multer({
     storage: storage,
     limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
-    fileFilter: fileFilter
+    fileFilter: attachmentFilter
 });
 
 // In-memory typing status (in production, use Redis or similar)
@@ -47,24 +42,24 @@ router.get(
         query('user_id').optional().trim(),
         query('conversation_with').optional().trim(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         try {
             const { user_id, conversation_with } = req.query;
 
-            let queryStr = 'SELECT * FROM messages WHERE deleted = FALSE';
-            const params: any[] = [];
+            let queryStr = 'SELECT * FROM messages WHERE deleted = FALSE AND family_id = $1';
+            const params: unknown[] = [req.familyId];
 
             if (user_id && conversation_with) {
                 // Get conversation between two users
-                params.push(user_id, conversation_with, user_id, conversation_with);
+                params.push(user_id, conversation_with);
                 queryStr += ` AND (
-          (sender_id = $1 AND recipient_id = $2) OR 
-          (sender_id = $3 AND recipient_id = $4)
+          (sender_id = $2 AND recipient_id = $3) OR 
+          (sender_id = $3 AND recipient_id = $2)
         )`;
             } else if (user_id) {
                 // Get all messages for user
-                params.push(user_id, user_id);
-                queryStr += ` AND (sender_id = $1 OR recipient_id = $2)`;
+                params.push(user_id);
+                queryStr += ` AND (sender_id = $2 OR recipient_id = $2)`;
             }
 
             queryStr += ' ORDER BY created_at ASC';
@@ -79,12 +74,12 @@ router.get(
 );
 
 // Get single message
-router.get('/:id', async (req: Request, res: Response) => {
+router.get('/:id', async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
         const result = await pool.query(
-            'SELECT * FROM messages WHERE id = $1 AND deleted = FALSE',
-            [id]
+            'SELECT * FROM messages WHERE id = $1 AND family_id = $2 AND deleted = FALSE',
+            [id, req.familyId]
         );
 
         if (result.rows.length === 0) {
@@ -101,6 +96,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 // Create message
 router.post(
     '/',
+    announceMessages,
     [
         body('sender_id').trim().notEmpty().withMessage('Sender ID is required'),
         body('recipient_id').trim().notEmpty().withMessage('Recipient ID is required'),
@@ -109,7 +105,7 @@ router.post(
         body('attachment_type').optional().trim(),
         body('attachment_name').optional().trim(),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -127,15 +123,16 @@ router.post(
 
             const result = await pool.query(
                 `INSERT INTO messages 
-        (sender_id, recipient_id, content, attachment_url, attachment_type, attachment_name) 
-        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        (sender_id, recipient_id, content, attachment_url, attachment_type, attachment_name, family_id) 
+        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
                 [
                     sender_id,
                     recipient_id,
                     content,
                     attachment_url || null,
                     attachment_type || null,
-                    attachment_name || null
+                    attachment_name || null,
+                    req.familyId
                 ]
             );
 
@@ -148,13 +145,13 @@ router.post(
 );
 
 // Mark message as read
-router.put('/:id/read', async (req: Request, res: Response) => {
+router.put('/:id/read', announceMessages, async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
 
         const result = await pool.query(
-            'UPDATE messages SET read = TRUE, read_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING *',
-            [id]
+            'UPDATE messages SET read = TRUE, read_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND family_id = $2 RETURNING *',
+            [id, req.familyId]
         );
 
         if (result.rows.length === 0) {
@@ -171,10 +168,11 @@ router.put('/:id/read', async (req: Request, res: Response) => {
 // Edit message
 router.put(
     '/:id',
+    announceMessages,
     [
         body('content').trim().notEmpty().withMessage('Content is required'),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
@@ -187,9 +185,9 @@ router.put(
             const result = await pool.query(
                 `UPDATE messages 
         SET content = $1, edited = TRUE, edited_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP 
-        WHERE id = $2 AND deleted = FALSE 
+        WHERE id = $2 AND family_id = $3 AND deleted = FALSE 
         RETURNING *`,
-                [content, id]
+                [content, id, req.familyId]
             );
 
             if (result.rows.length === 0) {
@@ -205,13 +203,13 @@ router.put(
 );
 
 // Delete message (soft delete)
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', announceMessages, async (req: FamilyRequest, res: Response) => {
     try {
         const { id } = req.params;
 
         const result = await pool.query(
-            'UPDATE messages SET deleted = TRUE, updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING *',
-            [id]
+            'UPDATE messages SET deleted = TRUE, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND family_id = $2 RETURNING *',
+            [id, req.familyId]
         );
 
         if (result.rows.length === 0) {
@@ -226,7 +224,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
 });
 
 // Upload attachment
-router.post('/upload', upload.single('file'), async (req: Request & { file?: Express.Multer.File }, res: Response) => {
+router.post('/upload', upload.single('file'), async (req: FamilyRequest & { file?: Express.Multer.File }, res: Response) => {
     try {
         if (!req.file) {
             return res.status(400).json({ error: 'No file uploaded' });
@@ -235,6 +233,8 @@ router.post('/upload', upload.single('file'), async (req: Request & { file?: Exp
         const fileUrl = `/uploads/${req.file.filename}`;
         const fileType = req.file.mimetype;
         const fileName = req.file.originalname;
+
+        await recordUploads(req.familyId, [fileUrl]);
 
         res.status(201).json({
             url: fileUrl,
@@ -249,9 +249,9 @@ router.post('/upload', upload.single('file'), async (req: Request & { file?: Exp
 });
 
 // Get typing status
-router.get('/typing/:conversationId', async (req: Request, res: Response) => {
+router.get('/typing/:conversationId', async (req: FamilyRequest, res: Response) => {
     try {
-        const { conversationId } = req.params;
+        const conversationId = `${req.familyId}:${req.params.conversationId}`;
         const status = typingStatus[conversationId];
 
         // Remove stale status (older than 5 seconds)
@@ -275,22 +275,23 @@ router.post(
         body('user_id').trim().notEmpty().withMessage('User ID is required'),
         body('is_typing').isBoolean().withMessage('is_typing must be a boolean'),
     ],
-    async (req: Request, res: Response) => {
+    async (req: FamilyRequest, res: Response) => {
         const errors = validationResult(req);
         if (!errors.isEmpty()) {
             return res.status(400).json({ errors: errors.array() });
         }
 
         try {
-            const { conversation_id, user_id, is_typing } = req.body;
+            const { user_id, is_typing } = req.body;
+            const conversationId = `${req.familyId}:${req.body.conversation_id}`;
 
             if (is_typing) {
-                typingStatus[conversation_id] = {
+                typingStatus[conversationId] = {
                     userId: user_id,
                     timestamp: Date.now()
                 };
             } else {
-                delete typingStatus[conversation_id];
+                delete typingStatus[conversationId];
             }
 
             res.json({ success: true });

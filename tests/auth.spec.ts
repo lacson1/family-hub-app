@@ -13,13 +13,13 @@ test.describe('Authentication', () => {
         await authPage.goto();
     });
 
-    test('should display login page', async ({ page }) => {
+    test('should display login page', async () => {
         await expect(authPage.signInButton).toBeVisible();
         await expect(authPage.emailInput).toBeVisible();
         await expect(authPage.passwordInput).toBeVisible();
     });
 
-    test('should register new user successfully', async ({ page }) => {
+    test('should register new user successfully', async () => {
         const newUser = {
             name: faker.person.fullName(),
             email: faker.internet.email(),
@@ -28,11 +28,11 @@ test.describe('Authentication', () => {
 
         await authPage.register(newUser.name, newUser.email, newUser.password);
 
-        // Should be redirected to dashboard after successful registration
-        await authPage.expectLoggedIn();
+        // A new user has no family yet, so creating or joining one comes first
+        await authPage.expectFamilySetup();
     });
 
-    test('should login with valid credentials', async ({ page }) => {
+    test('should login with valid credentials', async () => {
         const testUser = {
             email: process.env.TEST_USER_EMAIL || 'testuser@example.com',
             password: process.env.TEST_USER_PASSWORD || 'TestPassword123!',
@@ -45,14 +45,14 @@ test.describe('Authentication', () => {
         await dashboardPage.expectDashboardLoaded();
     });
 
-    test('should show error for invalid credentials', async ({ page }) => {
+    test('should show error for invalid credentials', async () => {
         await authPage.login('invalid@example.com', 'wrongpassword');
 
         // Should show error message
         await authPage.expectLoginError();
     });
 
-    test('should logout successfully', async ({ page }) => {
+    test('should logout successfully', async () => {
         const testUser = {
             email: process.env.TEST_USER_EMAIL || 'testuser@example.com',
             password: process.env.TEST_USER_PASSWORD || 'TestPassword123!',
@@ -67,7 +67,7 @@ test.describe('Authentication', () => {
         await expect(authPage.signInButton).toBeVisible();
     });
 
-    test('should toggle between sign in and sign up forms', async ({ page }) => {
+    test('should toggle between sign in and sign up forms', async () => {
         await expect(authPage.signInButton).toBeVisible();
 
         await authPage.switchToSignUp();

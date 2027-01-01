@@ -1,5 +1,7 @@
 import React, { useState } from 'react'
 import { FileText, Download, X } from 'lucide-react'
+import { useFileUrl } from '../hooks/useFileUrl'
+import { downloadFile } from '../services/api'
 
 interface MessageAttachmentProps {
     url: string
@@ -17,26 +19,31 @@ export const MessageAttachment: React.FC<MessageAttachmentProps> = ({
     onRemove
 }) => {
     const [showLightbox, setShowLightbox] = useState(false)
+    const [downloadError, setDownloadError] = useState(false)
+    const [imageError, setImageError] = useState(false)
     const isImage = type.startsWith('image/')
+    const imageUrl = useFileUrl(isImage ? url : undefined)
 
-    const handleDownload = () => {
-        const link = document.createElement('a')
-        link.href = url
-        link.download = name
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
+    const handleDownload = async () => {
+        try {
+            await downloadFile(url, name)
+            setDownloadError(false)
+        } catch (error) {
+            console.error('Error downloading attachment:', error)
+            setDownloadError(true)
+        }
     }
 
-    if (isImage) {
+    if (isImage && imageUrl && !imageError) {
         return (
             <>
                 <div className="relative group">
                     <img
-                        src={url}
+                        src={imageUrl}
                         alt={name}
                         className="max-w-xs max-h-64 rounded-lg cursor-pointer hover:opacity-90 transition-opacity"
                         onClick={() => !isPreview && setShowLightbox(true)}
+                        onError={() => setImageError(true)}
                     />
                     {isPreview && onRemove && (
                         <button
@@ -50,7 +57,7 @@ export const MessageAttachment: React.FC<MessageAttachmentProps> = ({
                     {!isPreview && (
                         <button
                             onClick={handleDownload}
-                            className="absolute bottom-2 right-2 p-2 bg-black bg-opacity-50 text-white rounded-lg hover:bg-opacity-70 transition-all opacity-0 group-hover:opacity-100"
+                            className="absolute bottom-2 right-2 p-2 bg-black/50 text-white rounded-lg hover:bg-black/70 transition-all opacity-0 group-hover:opacity-100"
                             aria-label="Download image"
                         >
                             <Download className="w-4 h-4" />
@@ -61,25 +68,25 @@ export const MessageAttachment: React.FC<MessageAttachmentProps> = ({
                 {/* Lightbox */}
                 {showLightbox && (
                     <div
-                        className="fixed inset-0 z-50 bg-black bg-opacity-90 flex items-center justify-center p-4"
+                        className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
                         onClick={() => setShowLightbox(false)}
                     >
                         <button
                             onClick={() => setShowLightbox(false)}
-                            className="absolute top-4 right-4 p-2 bg-white bg-opacity-20 text-white rounded-full hover:bg-opacity-30 transition-colors"
+                            className="absolute top-4 right-4 p-2 bg-white/20 text-white rounded-full hover:bg-white/30 transition-colors"
                             aria-label="Close lightbox"
                         >
                             <X className="w-6 h-6" />
                         </button>
                         <img
-                            src={url}
+                            src={imageUrl}
                             alt={name}
                             className="max-w-full max-h-full object-contain"
                             onClick={(e) => e.stopPropagation()}
                         />
                         <button
                             onClick={handleDownload}
-                            className="absolute bottom-4 right-4 flex items-center space-x-2 px-4 py-2 bg-white bg-opacity-20 text-white rounded-lg hover:bg-opacity-30 transition-colors"
+                            className="absolute bottom-4 right-4 flex items-center space-x-2 px-4 py-2 bg-white/20 text-white rounded-lg hover:bg-white/30 transition-colors"
                             aria-label="Download image"
                         >
                             <Download className="w-5 h-5" />
@@ -100,7 +107,7 @@ export const MessageAttachment: React.FC<MessageAttachmentProps> = ({
             </div>
             <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-gray-900 truncate">{name}</p>
-                <p className="text-xs text-gray-500">Document</p>
+                <p className="text-xs text-gray-500">{downloadError ? 'File unavailable' : isImage ? 'Image' : 'Document'}</p>
             </div>
             {isPreview && onRemove ? (
                 <button

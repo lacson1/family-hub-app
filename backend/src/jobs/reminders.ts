@@ -25,7 +25,7 @@ const checkTaskReminders = async (): Promise<void> => {
 
         // Tasks due in 1 hour
         const oneHourTasks = await pool.query(
-            `SELECT id, title, assigned_to, due_date 
+            `SELECT id, title, assigned_to, due_date, family_id 
             FROM tasks 
             WHERE completed = false 
             AND due_date = $1
@@ -36,19 +36,20 @@ const checkTaskReminders = async (): Promise<void> => {
         for (const task of oneHourTasks.rows) {
             const reminderId = `task-1h-${task.id}`;
             if (!sentReminders.has(reminderId)) {
-                await sendTaskDueNotification(task.assigned_to, task.title, 'in 1 hour');
+                await sendTaskDueNotification(task.family_id, task.assigned_to, task.title, 'in 1 hour');
 
                 // Also create in-app notification
                 await pool.query(
-                    `INSERT INTO notifications (user_id, title, message, type, category, related_id)
-                    VALUES ($1, $2, $3, $4, $5, $6)`,
+                    `INSERT INTO notifications (user_id, title, message, type, category, related_id, family_id)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7)`,
                     [
                         task.assigned_to,
                         'Task Due Soon',
                         `"${task.title}" is due in 1 hour`,
                         'warning',
                         'task',
-                        task.id
+                        task.id,
+                        task.family_id
                     ]
                 );
 
@@ -59,7 +60,7 @@ const checkTaskReminders = async (): Promise<void> => {
 
         // Tasks due tomorrow
         const tomorrowTasks = await pool.query(
-            `SELECT id, title, assigned_to, due_date 
+            `SELECT id, title, assigned_to, due_date, family_id 
             FROM tasks 
             WHERE completed = false 
             AND due_date = $1`,
@@ -69,19 +70,20 @@ const checkTaskReminders = async (): Promise<void> => {
         for (const task of tomorrowTasks.rows) {
             const reminderId = `task-1d-${task.id}`;
             if (!sentReminders.has(reminderId)) {
-                await sendTaskDueNotification(task.assigned_to, task.title, 'tomorrow');
+                await sendTaskDueNotification(task.family_id, task.assigned_to, task.title, 'tomorrow');
 
                 // Also create in-app notification
                 await pool.query(
-                    `INSERT INTO notifications (user_id, title, message, type, category, related_id)
-                    VALUES ($1, $2, $3, $4, $5, $6)`,
+                    `INSERT INTO notifications (user_id, title, message, type, category, related_id, family_id)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7)`,
                     [
                         task.assigned_to,
                         'Task Due Tomorrow',
                         `"${task.title}" is due tomorrow`,
                         'info',
                         'task',
-                        task.id
+                        task.id,
+                        task.family_id
                     ]
                 );
 
@@ -99,11 +101,10 @@ const checkEventReminders = async (): Promise<void> => {
     try {
         const now = new Date();
         const thirtyMinutesFromNow = new Date(now.getTime() + 30 * 60 * 1000);
-        const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
 
         // Events starting in 30 minutes
         const events30Min = await pool.query(
-            `SELECT id, title, date, time 
+            `SELECT id, title, date, time, family_id 
             FROM events 
             WHERE date = $1 
             AND time BETWEEN $2 AND $3`,
@@ -118,21 +119,25 @@ const checkEventReminders = async (): Promise<void> => {
             const reminderId = `event-30m-${event.id}`;
             if (!sentReminders.has(reminderId)) {
                 // For now, send to all family members (in production, use event participants)
-                const members = await pool.query('SELECT DISTINCT name FROM family_members');
+                const members = await pool.query(
+                    'SELECT DISTINCT name FROM family_members WHERE family_id = $1',
+                    [event.family_id]
+                );
 
                 for (const member of members.rows) {
-                    await sendEventStartingNotification(member.name, event.title, 'in 30 minutes');
+                    await sendEventStartingNotification(event.family_id, member.name, event.title, 'in 30 minutes');
 
                     await pool.query(
-                        `INSERT INTO notifications (user_id, title, message, type, category, related_id)
-                        VALUES ($1, $2, $3, $4, $5, $6)`,
+                        `INSERT INTO notifications (user_id, title, message, type, category, related_id, family_id)
+                        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
                         [
                             member.name,
                             'Event Starting Soon',
                             `"${event.title}" starts in 30 minutes`,
                             'warning',
                             'event',
-                            event.id
+                            event.id,
+                            event.family_id
                         ]
                     );
                 }
@@ -150,11 +155,10 @@ const checkEventReminders = async (): Promise<void> => {
 const checkMealReminders = async (): Promise<void> => {
     try {
         const now = new Date();
-        const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
 
         // Meals scheduled for 1 hour from now
         const meals = await pool.query(
-            `SELECT id, name, date, created_by, prep_time 
+            `SELECT id, name, date, created_by, prep_time, family_id 
             FROM meals 
             WHERE date = $1`,
             [now.toISOString().split('T')[0]]
@@ -164,21 +168,23 @@ const checkMealReminders = async (): Promise<void> => {
             const reminderId = `meal-prep-${meal.id}`;
             if (!sentReminders.has(reminderId)) {
                 await sendMealPrepReminderNotification(
+                    meal.family_id,
                     meal.created_by,
                     meal.name,
                     meal.prep_time || '1 hour'
                 );
 
                 await pool.query(
-                    `INSERT INTO notifications (user_id, title, message, type, category, related_id)
-                    VALUES ($1, $2, $3, $4, $5, $6)`,
+                    `INSERT INTO notifications (user_id, title, message, type, category, related_id, family_id)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7)`,
                     [
                         meal.created_by,
                         'Meal Prep Reminder',
                         `Time to start preparing "${meal.name}"`,
                         'info',
                         'meal',
-                        meal.id
+                        meal.id,
+                        meal.family_id
                     ]
                 );
 
@@ -203,9 +209,11 @@ const checkBudgetAlerts = async (): Promise<void> => {
                 b.category,
                 b.amount as budget_amount,
                 b.created_by,
+                b.family_id,
                 COALESCE(SUM(t.amount), 0) as spent_amount
             FROM budgets b
             LEFT JOIN transactions t ON t.category = b.category 
+                AND t.family_id = b.family_id 
                 AND t.type = 'expense' 
                 AND t.date >= $1
             WHERE b.period = 'monthly'
@@ -219,20 +227,21 @@ const checkBudgetAlerts = async (): Promise<void> => {
                 (parseFloat(budget.spent_amount) / parseFloat(budget.budget_amount)) * 100
             );
 
-            const reminderId = `budget-${budget.category}-${Math.floor(percentage / 10) * 10}`;
+            const reminderId = `budget-${budget.family_id}-${budget.category}-${Math.floor(percentage / 10) * 10}`;
             if (!sentReminders.has(reminderId)) {
-                await sendBudgetAlertNotification(budget.created_by, budget.category, percentage);
+                await sendBudgetAlertNotification(budget.family_id, budget.created_by, budget.category, percentage);
 
                 const status = percentage >= 100 ? 'exceeded' : 'approaching';
                 await pool.query(
-                    `INSERT INTO notifications (user_id, title, message, type, category)
-                    VALUES ($1, $2, $3, $4, $5)`,
+                    `INSERT INTO notifications (user_id, title, message, type, category, family_id)
+                    VALUES ($1, $2, $3, $4, $5, $6)`,
                     [
                         budget.created_by,
                         'Budget Alert',
                         `You've ${status} your ${budget.category} budget (${percentage}%)`,
                         percentage >= 100 ? 'error' : 'warning',
-                        'general'
+                        'general',
+                        budget.family_id
                     ]
                 );
 

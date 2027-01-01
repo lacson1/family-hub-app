@@ -1,15 +1,15 @@
 import React, { useState, useRef } from 'react'
 import { MessageSquare, AlertCircle, User, Paperclip } from 'lucide-react'
 import { MessageAttachment } from './MessageAttachment'
+import { ATTACHMENT_ACCEPT, getAttachmentError } from '../utils/attachments'
+import { createPreviewUrl } from '../utils/filePreview'
 
 interface MessageFormProps {
     onSubmit: (message: {
         content: string
         recipientId: string
-        attachmentUrl?: string
-        attachmentType?: string
-        attachmentName?: string
-    }) => void
+        attachment?: File
+    }) => void | Promise<void>
     onCancel: () => void
     familyMembers: Array<{ id: string; name: string }>
     currentUserId: string
@@ -33,8 +33,10 @@ export const MessageForm: React.FC<MessageFormProps> = ({
         url: string
         type: string
         name: string
-        file?: File
+        file: File
     } | null>(null)
+
+    const [isSending, setIsSending] = useState(false)
 
     const validateForm = () => {
         const newErrors: Record<string, string> = {}
@@ -54,21 +56,14 @@ export const MessageForm: React.FC<MessageFormProps> = ({
         const file = e.target.files?.[0]
         if (!file) return
 
-        // Validate file size (10MB max)
-        if (file.size > 10 * 1024 * 1024) {
-            setErrors({ ...errors, attachment: 'File size must be less than 10MB' })
-            return
-        }
-
-        // Validate file type
-        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain']
-        if (!allowedTypes.includes(file.type)) {
-            setErrors({ ...errors, attachment: 'Invalid file type. Only images and documents allowed.' })
+        const attachmentError = getAttachmentError(file)
+        if (attachmentError) {
+            setErrors({ ...errors, attachment: attachmentError })
             return
         }
 
         // Create preview URL
-        const url = URL.createObjectURL(file)
+        const url = createPreviewUrl(file)
         setAttachment({
             url,
             type: file.type,
@@ -88,15 +83,12 @@ export const MessageForm: React.FC<MessageFormProps> = ({
         }
     }
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
-        if (validateForm()) {
-            onSubmit({
-                ...formData,
-                attachmentUrl: attachment?.url,
-                attachmentType: attachment?.type,
-                attachmentName: attachment?.name
-            })
+        if (!isSending && validateForm()) {
+            setIsSending(true)
+            await onSubmit({ ...formData, attachment: attachment?.file })
+            setIsSending(false)
         }
     }
 
@@ -165,7 +157,7 @@ export const MessageForm: React.FC<MessageFormProps> = ({
                     ref={fileInputRef}
                     type="file"
                     onChange={handleFileSelect}
-                    accept="image/*,.pdf,.doc,.docx,.txt"
+                    accept={ATTACHMENT_ACCEPT}
                     className="hidden"
                     aria-label="File attachment input"
                 />
@@ -211,9 +203,10 @@ export const MessageForm: React.FC<MessageFormProps> = ({
                 </button>
                 <button
                     type="submit"
+                    disabled={isSending}
                     className="flex-1 px-4 py-2.5 text-white bg-blue-500 rounded-xl hover:bg-blue-600 transition-all font-medium btn-press shadow-soft hover:shadow-medium"
                 >
-                    Send Message
+                    {isSending ? 'Sending...' : 'Send Message'}
                 </button>
             </div>
         </form>

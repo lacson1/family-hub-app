@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { format } from 'date-fns'
 
 interface TransactionFormProps {
     onSubmit: (data: {
@@ -59,7 +60,7 @@ export function TransactionForm({ onSubmit, onCancel, initialData }: Transaction
         category: initialData?.category || '',
         amount: initialData?.amount?.toString() || '',
         description: initialData?.description || '',
-        date: initialData?.date || new Date().toISOString().split('T')[0],
+        date: initialData?.date || format(new Date(), 'yyyy-MM-dd'),
         payment_method: initialData?.payment_method || ''
     })
 

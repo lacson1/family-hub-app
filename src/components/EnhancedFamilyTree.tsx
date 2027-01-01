@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { format } from 'date-fns';
 import { Trash2, Users, Heart, Baby, UserPlus, Search, Filter, Download, Eye, Grid3x3, List, GitBranch } from 'lucide-react';
 import { Avatar } from './Avatar';
 import { getAge } from '../utils/age';
@@ -188,7 +189,7 @@ export function EnhancedFamilyTree({
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `family-tree-${new Date().toISOString().split('T')[0]}.json`;
+        a.download = `family-tree-${format(new Date(), 'yyyy-MM-dd')}.json`;
         a.click();
         URL.revokeObjectURL(url);
     };

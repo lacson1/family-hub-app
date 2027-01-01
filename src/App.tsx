@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { format, parseISO } from 'date-fns'
 import { Calendar, CheckSquare, Users, Home, Settings, Plus, Edit2, Trash2, ShoppingCart, MessageSquare, UtensilsCrossed, DollarSign, GitBranch, Contact as ContactIcon, FileText, Menu, TrendingUp, TrendingDown, Wallet, Target, BarChart3, Printer, TestTube2, Play, ChevronRight, UserPlus } from 'lucide-react'
 import { Modal, ConfirmDialog, Toast } from './components/Modal'
 import { TaskForm, EventForm } from './components/Forms'
@@ -335,7 +336,7 @@ function App() {
 
   // Format date based on settings
   const formatDate = (dateString: string) => {
-    const date = new Date(dateString)
+    const date = parseISO(dateString)
     const day = String(date.getDate()).padStart(2, '0')
     const month = String(date.getMonth() + 1).padStart(2, '0')
     const year = date.getFullYear()
@@ -1852,7 +1853,7 @@ function App() {
     const weekDays = Array.from({ length: 7 }, (_, i) => {
       const day = new Date(weekStart)
       day.setDate(weekStart.getDate() + i)
-      return day.toISOString().split('T')[0]
+      return format(day, 'yyyy-MM-dd')
     })
 
     const filteredMeals = getFilteredMeals()
@@ -1861,8 +1862,8 @@ function App() {
       const dayMeals = filteredMeals.filter(meal => meal.date === date)
       return {
         date,
-        dayName: new Date(date).toLocaleDateString('en-US', { weekday: 'short' }),
-        fullDate: new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        dayName: parseISO(date).toLocaleDateString('en-US', { weekday: 'short' }),
+        fullDate: parseISO(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
         meals: {
           breakfast: dayMeals.filter(m => m.mealType === 'breakfast'),
           lunch: dayMeals.filter(m => m.mealType === 'lunch'),
@@ -2001,7 +2002,7 @@ function App() {
     const url = window.URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `transactions-${new Date().toISOString().split('T')[0]}.csv`
+    a.download = `transactions-${format(new Date(), 'yyyy-MM-dd')}.csv`
     a.click()
     window.URL.revokeObjectURL(url)
     showToast('Transactions exported successfully!', 'success')
@@ -2142,7 +2143,7 @@ function App() {
                               <p className="text-sm text-gray-600 mb-2">{transaction.description}</p>
                             )}
                             <div className="flex items-center space-x-3 text-xs text-gray-500">
-                              <span>{new Date(transaction.date).toLocaleDateString()}</span>
+                              <span>{parseISO(transaction.date).toLocaleDateString()}</span>
                               {transaction.payment_method && (
                                 <>
                                   <span>•</span>

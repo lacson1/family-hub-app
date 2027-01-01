@@ -1,4 +1,5 @@
 import { X, Phone, Mail, MapPin, FileText, Users, Edit2 } from 'lucide-react';
+import { parseISO } from 'date-fns';
 import { Avatar } from './Avatar';
 import { getAge } from '../utils/age';
 
@@ -78,7 +79,7 @@ export function FamilyMemberDetails({ member, relationships, onClose, onEdit }: 
                         <p className="text-gray-600 mt-1">{member.role}</p>
                         {member.birth_date && (
                             <p className="text-sm text-gray-500 mt-2">
-                                {getAge(member.birth_date)} years old • Born {new Date(member.birth_date).toLocaleDateString()}
+                                {getAge(member.birth_date)} years old • Born {parseISO(member.birth_date).toLocaleDateString()}
                             </p>
                         )}
                     </div>

@@ -41,6 +41,8 @@ async function openSampleFamily(page: Page) {
     await add('/meals', { name: 'Chicken curry', meal_type: 'dinner', date: '2026-03-12', created_by: 'Sam' });
     await add('/transactions', { type: 'income', category: 'Salary', amount: 3000, date: '2026-03-01', description: 'March salary', added_by: 'Alex' });
     await add('/transactions', { type: 'expense', category: 'Groceries', amount: 85.5, date: '2026-03-07', description: 'Weekly shop', added_by: 'Sam' });
+    await add('/budgets', { category: 'Groceries', amount: 500, period: 'monthly', created_by: 'Alex' });
+    await add('/budgets', { category: 'Utilities', amount: 200, period: 'monthly', created_by: 'Alex' });
     await add('/contacts', { name: 'Dr. Green', category: 'Medical', phone: '555-0100', email: 'green@example.com', created_by: 'Alex' });
     await add('/contacts', { name: 'Springfield School', category: 'School', phone: '555-0101', created_by: 'Alex' });
 

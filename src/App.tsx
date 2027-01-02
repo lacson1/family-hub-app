@@ -27,7 +27,7 @@ import { FamilySwitcher } from './components/FamilySwitcher'
 import { FamilySetupWizard } from './components/FamilySetupWizard'
 import { InviteMembersModal } from './components/InviteMembersModal'
 import './components/dashboard.css'
-import { notificationsAPI, type Notification, tasksAPI, eventsAPI, familyMembersAPI, shoppingItemsAPI, mealsAPI, transactionsAPI, familyRelationshipsAPI, contactsAPI, type Contact, type Event } from './services/api'
+import { notificationsAPI, type Notification, tasksAPI, eventsAPI, familyMembersAPI, shoppingItemsAPI, mealsAPI, transactionsAPI, budgetsAPI, familyRelationshipsAPI, contactsAPI, type Contact, type Event } from './services/api'
 import { wsClient } from './services/websocket'
 import type { CalendarEvent } from './services/googleCalendar'
 import { messagesAPI } from './services/messagesAPI'
@@ -265,20 +265,7 @@ function App() {
   const [typingUsers] = useState<Map<string, string>>(new Map())
   const [meals, setMeals] = useState<Meal[]>([])
   const [transactions, setTransactions] = useState<Transaction[]>([])
-  const [budgets, setBudgets] = useState<Budget[]>([
-    {
-      id: '1',
-      category: 'Groceries',
-      amount: 500,
-      period: 'monthly'
-    },
-    {
-      id: '2',
-      category: 'Utilities',
-      amount: 200,
-      period: 'monthly'
-    },
-  ])
+  const [budgets, setBudgets] = useState<Budget[]>([])
   const [relationships, setRelationships] = useState<FamilyRelationship[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
 
@@ -376,13 +363,14 @@ function App() {
     const loadData = async () => {
       try {
         // Load all data in parallel
-        const [tasksData, eventsData, familyMembersData, shoppingData, mealsData, transactionsData, relationshipsData, contactsData, messagesData] = await Promise.all([
+        const [tasksData, eventsData, familyMembersData, shoppingData, mealsData, transactionsData, budgetsData, relationshipsData, contactsData, messagesData] = await Promise.all([
           tasksAPI.getAll().catch(() => []),
           eventsAPI.getAll().catch(() => []),
           familyMembersAPI.getAll().catch(() => []),
           shoppingItemsAPI.getAll().catch(() => []),
           mealsAPI.getAll().catch(() => []),
           transactionsAPI.getAll().catch(() => []),
+          budgetsAPI.getAll().catch(() => []),
           familyRelationshipsAPI.getAll().catch(() => []),
           contactsAPI.getAll().catch(() => []),
           messagesAPI.getAll().catch(() => [])
@@ -415,6 +403,7 @@ function App() {
           }
         }))
 
+        setBudgets(budgetsData)
         setRelationships(relationshipsData)
         setContacts(contactsData)
 
@@ -1938,38 +1927,58 @@ function App() {
   }
 
   // Budget functions
-  const handleAddBudget = (budgetData: { category: string; amount: number; period: 'monthly' | 'yearly' }) => {
-    const newBudget: Budget = {
-      id: Date.now().toString(),
-      ...budgetData
+  const handleAddBudget = async (budgetData: { category: string; amount: number; period: 'monthly' | 'yearly' }) => {
+    if (budgets.some(budget => budget.category === budgetData.category && budget.period === budgetData.period)) {
+      showToast(`There is already a ${budgetData.period} budget for ${budgetData.category}`, 'error')
+      return
     }
-    setBudgets([...budgets, newBudget])
-    setShowBudgetModal(false)
-    showToast('Budget created successfully!', 'success')
+    try {
+      const newBudget = await budgetsAPI.create({ ...budgetData, created_by: userName })
+      setBudgets(current => [...current, newBudget])
+      setShowBudgetModal(false)
+      showToast('Budget created successfully!', 'success')
+    } catch (error) {
+      console.error('Error adding budget:', error)
+      showToast('Failed to add budget', 'error')
+    }
   }
 
-  const handleEditBudget = (budgetData: { category: string; amount: number; period: 'monthly' | 'yearly' }) => {
-    if (editingBudget) {
-      setBudgets(budgets.map(budget =>
-        budget.id === editingBudget.id
-          ? { ...budget, ...budgetData }
-          : budget
-      ))
+  const handleEditBudget = async ({ category, amount, period }: { category: string; amount: number; period: 'monthly' | 'yearly' }) => {
+    if (!editingBudget) return
+    if (budgets.some(budget => budget.id !== editingBudget.id && budget.category === category && budget.period === period)) {
+      showToast(`There is already a ${period} budget for ${category}`, 'error')
+      return
+    }
+    try {
+      const updated = await budgetsAPI.update(editingBudget.id, { amount, period })
+      setBudgets(current => current.map(budget => budget.id === updated.id ? updated : budget))
       setEditingBudget(null)
       setShowBudgetModal(false)
       showToast('Budget updated!', 'success')
+    } catch (error) {
+      console.error('Error updating budget:', error)
+      showToast('Failed to update budget', 'error')
     }
   }
 
-  const handleDeleteBudget = (budgetId: string) => {
-    setBudgets(budgets.filter(budget => budget.id !== budgetId))
-    showToast('Budget deleted!', 'success')
+  const handleDeleteBudget = async (budgetId: string) => {
+    try {
+      await budgetsAPI.delete(budgetId)
+      setBudgets(current => current.filter(budget => budget.id !== budgetId))
+      showToast('Budget deleted!', 'success')
+    } catch (error) {
+      console.error('Error deleting budget:', error)
+      showToast('Failed to delete budget', 'error')
+    }
   }
 
   const getBudgetsWithSpending = () => {
+    const today = format(new Date(), 'yyyy-MM-dd')
     return budgets.map(budget => {
+      // Only this month's or this year's expenses count
+      const currentPeriod = today.slice(0, budget.period === 'monthly' ? 7 : 4)
       const spent = transactions
-        .filter(t => t.type === 'expense' && t.category === budget.category)
+        .filter(t => t.type === 'expense' && t.category === budget.category && t.date.startsWith(currentPeriod))
         .reduce((sum, t) => sum + t.amount, 0)
       return {
         ...budget,

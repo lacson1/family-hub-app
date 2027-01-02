@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { DashboardPage } from './page-objects/DashboardPage';
 import { MoneyPage } from './page-objects/MoneyPage';
-import { login } from './utils/auth-helpers';
-import { daysFromNow, unique } from './utils/ui-helpers';
+import { createTestUser, login } from './utils/auth-helpers';
+import { daysFromNow, getDialog, unique } from './utils/ui-helpers';
+import { faker } from '@faker-js/faker';
 
 test.describe('Money Management', () => {
     let moneyPage: MoneyPage;
@@ -47,18 +48,6 @@ test.describe('Money Management', () => {
         });
 
         await moneyPage.expectTransactionVisible(description);
-    });
-
-    test('should create a budget', async () => {
-        const category = 'Healthcare';
-
-        await moneyPage.addBudget({
-            category: category,
-            amount: '1000',
-            period: 'monthly',
-        });
-
-        await moneyPage.expectBudgetVisible(category);
     });
 
     test('should delete a transaction', async () => {
@@ -108,3 +97,69 @@ test.describe('Money Management', () => {
     });
 });
 
+test.describe('Budgets', () => {
+    let moneyPage: MoneyPage;
+
+    // A new family each time: a category has one budget per period
+    test.beforeEach(async ({ page }) => {
+        const user = { name: 'Budget User', email: `${faker.string.uuid()}@example.com`, password: 'TestPassword123!' };
+        await createTestUser(user);
+        await page.clock.setFixedTime('2027-02-10T12:00:00Z');
+        await login(page, user);
+        moneyPage = new MoneyPage(page);
+        await moneyPage.goto();
+    });
+
+    test('should start without budgets', async ({ page }) => {
+        await moneyPage.openTab('Budgets');
+        await expect(page.getByRole('heading', { name: 'No budgets yet' })).toBeVisible();
+    });
+
+    test('should keep budgets after a reload', async ({ page }) => {
+        const main = page.locator('main');
+        const reload = async () => {
+            await page.reload();
+            await moneyPage.goto();
+            await moneyPage.openTab('Budgets');
+        };
+
+        await moneyPage.addBudget({ category: 'Healthcare', amount: '1000', period: 'monthly' });
+        await reload();
+        await moneyPage.expectBudgetVisible('Healthcare');
+        await expect(main.getByText('$0.00 of $1000.00')).toBeVisible();
+
+        await moneyPage.editBudget('Healthcare', { amount: '250.50' });
+        await expect(main.getByText('$0.00 of $250.50')).toBeVisible();
+        await reload();
+        await expect(main.getByText('$0.00 of $250.50')).toBeVisible();
+
+        await moneyPage.deleteBudget('Healthcare');
+        await expect(moneyPage.getBudget('Healthcare')).toBeHidden();
+        await reload();
+        await expect(page.getByRole('heading', { name: 'No budgets yet' })).toBeVisible();
+    });
+
+    test('should not create a second budget for the same category and period', async ({ page }) => {
+        await moneyPage.addBudget({ category: 'Healthcare', amount: '1000', period: 'monthly' });
+        await moneyPage.addBudget({ category: 'Healthcare', amount: '9000', period: 'yearly' });
+        await expect(moneyPage.getBudget('Healthcare')).toHaveCount(2);
+
+        await moneyPage.addBudgetButton.click();
+        const dialog = getDialog(page);
+        await dialog.getByLabel('Budget category').selectOption('Healthcare');
+        await dialog.getByPlaceholder('0.00').fill('5');
+        await dialog.getByRole('button', { name: 'Create Budget' }).click();
+        await expect(page.getByText('There is already a monthly budget for Healthcare')).toBeVisible();
+        await expect(moneyPage.getBudget('Healthcare')).toHaveCount(2);
+    });
+
+    test('should count only the spending of the current period', async ({ page }) => {
+        for (const [amount, date] of [['10', '2027-02-01'], ['20', '2027-01-31'], ['40', '2026-12-31']]) {
+            await moneyPage.addTransaction({ type: 'expense', category: 'Groceries', amount, date });
+        }
+        await moneyPage.addBudget({ category: 'Groceries', amount: '100', period: 'monthly' });
+        await moneyPage.addBudget({ category: 'Groceries', amount: '1000', period: 'yearly' });
+        await expect(page.locator('main').getByText('$10.00 of $100.00')).toBeVisible();
+        await expect(page.locator('main').getByText('$30.00 of $1000.00')).toBeVisible();
+    });
+});

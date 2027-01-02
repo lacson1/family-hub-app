@@ -51,6 +51,17 @@ export class MoneyPage {
         await submitDialog(this.page);
     }
 
+    async editBudget(category: string, newData: { amount: string }) {
+        await getItemButton(this.page, category, 'Edit budget').click();
+        await getDialog(this.page).getByPlaceholder('0.00').fill(newData.amount);
+        await submitDialog(this.page);
+    }
+
+    async deleteBudget(category: string) {
+        await getItemButton(this.page, category, 'Delete budget').click();
+        await confirmDelete(this.page);
+    }
+
     async deleteTransaction(description: string) {
         await getItemButton(this.page, description, 'Delete transaction').click();
         await confirmDelete(this.page);

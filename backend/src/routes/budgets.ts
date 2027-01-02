@@ -164,6 +164,9 @@ router.put(
 
             res.json(result.rows[0]);
         } catch (error) {
+            if (error instanceof Error && 'code' in error && error.code === '23505') {
+                return res.status(409).json({ error: 'Budget already exists for this category and period' });
+            }
             console.error('Error updating budget:', error);
             res.status(500).json({ error: 'Failed to update budget' });
         }
